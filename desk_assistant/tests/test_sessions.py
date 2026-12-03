@@ -201,3 +201,84 @@ class TestSessions(FrappeTestCase):
 		doc.title = "Renamed"
 		doc.save()
 		self.assertEqual(frappe.get_doc("AI Chat Session", session).title, "Renamed")
+
+	def test_stream_persists_when_client_stops(self):
+		import json
+
+		from desk_assistant.api.chat import stream
+
+		cfg = LLMConfig(
+			provider="openai",
+			model="gpt-4o",
+			api_key="sk-test",
+			base_url="https://api.openai.com/v1",
+			max_tokens=256,
+			source="user",
+		)
+
+		def fake_iter_interrupted(*args, **kwargs):
+			yield {"type": "status", "text": "Starting…"}
+			yield {"type": "delta", "text": "Partial answ"}
+
+		with (
+			patch("desk_assistant.api.chat.resolve_llm_config", return_value=cfg),
+			patch("desk_assistant.api.chat.iter_agent", side_effect=lambda *a, **k: fake_iter_interrupted()),
+		):
+			resp = stream(message="user asked something then clicked stop")
+			gen = resp.response
+			first_line = next(gen)
+			session_info = json.loads(first_line.decode().strip())
+			session = session_info["session"]
+			next(gen)
+			next(gen)
+			gen.close()
+
+		doc = frappe.get_doc("AI Chat Session", session)
+		roles = [row.role for row in doc.messages]
+		self.assertEqual(roles[-2:], ["user", "assistant"])
+		self.assertEqual(doc.messages[-2].content, "user asked something then clicked stop")
+		self.assertEqual(doc.messages[-1].content, "Partial answ")
+
+	def test_public_session_pagination(self):
+		from desk_assistant.utils.sessions import append_turn, ensure_session, public_session
+
+		session = ensure_session(None)
+		for i in range(4):
+			append_turn(session, f"q{i}", f"a{i}", provider="openai", model="gpt-4o")
+
+		page1 = public_session(session, limit=4)
+		self.assertEqual(len(page1["messages"]), 4)
+		self.assertTrue(page1["has_more"])
+		self.assertIsNotNone(page1["oldest_idx"])
+		self.assertEqual([m["content"] for m in page1["messages"]], ["q2", "a2", "q3", "a3"])
+
+		page2 = public_session(session, limit=4, before_idx=page1["oldest_idx"])
+		self.assertFalse(page2["has_more"])
+		self.assertEqual([m["content"] for m in page2["messages"]], ["q0", "a0", "q1", "a1"])
+
+	def test_clean_audit_logs_and_old_sessions(self):
+		from frappe.utils import add_days, now_datetime
+
+		from desk_assistant.utils.audit import clean_audit_logs, log_tool
+		from desk_assistant.utils.sessions import append_turn, clean_old_sessions, ensure_session
+
+		log_tool(None, "query", {"doctype": "ToDo"}, {"rows": []}, duration_ms=5)
+		name = frappe.db.get_value("AI Assistant Audit Log", {"tool_name": "query"}, "name", order_by="creation desc")
+		self.assertTrue(name)
+		frappe.db.set_value("AI Assistant Audit Log", name, "creation", add_days(now_datetime(), -100), update_modified=False)
+		self.assertGreaterEqual(clean_audit_logs(days=90), 1)
+		self.assertFalse(frappe.db.exists("AI Assistant Audit Log", name))
+
+		session = ensure_session(None)
+		append_turn(session, "old q", "old a")
+		frappe.db.set_value(
+			"AI Chat Session",
+			session,
+			{"status": "Closed", "modified": add_days(now_datetime(), -200)},
+			update_modified=False,
+		)
+		self.assertGreaterEqual(clean_old_sessions(days=180), 1)
+		self.assertFalse(frappe.db.exists("AI Chat Session", session))
+
+	def test_track_changes_disabled_on_chat_session(self):
+		self.assertEqual(frappe.get_meta("AI Chat Session").track_changes, 0)
