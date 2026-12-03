@@ -282,3 +282,66 @@ class TestSessions(FrappeTestCase):
 
 	def test_track_changes_disabled_on_chat_session(self):
 		self.assertEqual(frappe.get_meta("AI Chat Session").track_changes, 0)
+
+	def test_retry_replaces_failed_turn_without_duplicate_user(self):
+		import json
+
+		from desk_assistant.api.chat import stream
+		from desk_assistant.providers.base import ProviderError
+		from desk_assistant.utils.sessions import pop_last_turn
+
+		cfg = LLMConfig(
+			provider="openai",
+			model="gpt-4o",
+			api_key="sk-test",
+			base_url="https://api.openai.com/v1",
+			max_tokens=256,
+			source="user",
+		)
+
+		def fail_once(*args, **kwargs):
+			raise ProviderError("The provider hit a rate limit.")
+			yield  # pragma: no cover
+
+		with (
+			patch("desk_assistant.api.chat.resolve_llm_config", return_value=cfg),
+			patch("desk_assistant.api.chat.iter_agent", side_effect=fail_once),
+		):
+			resp1 = stream(message="show me ebitda")
+			body1 = b"".join(resp1.iter_encoded()).decode()
+		rows1 = [json.loads(line) for line in body1.strip().split("\n") if line.strip()]
+		session = rows1[0]["session"]
+		self.assertEqual(rows1[-1]["type"], "error")
+
+		# Mismatched expected_user_text must NOT delete the last turn
+		self.assertFalse(pop_last_turn(session, expected_user_text="some earlier question"))
+
+		seen_history = {}
+
+		def succeed_retry(*args, **kwargs):
+			seen_history["history"] = kwargs.get("history")
+			yield {"type": "delta", "text": "EBITDA is 120K"}
+			yield {
+				"type": "done",
+				"result": {
+					"text": "EBITDA is 120K",
+					"provider": "openai",
+					"model": "gpt-4o",
+					"tool_rows": [],
+				},
+			}
+
+		with (
+			patch("desk_assistant.api.chat.resolve_llm_config", return_value=cfg),
+			patch("desk_assistant.api.chat.iter_agent", side_effect=succeed_retry),
+		):
+			resp2 = stream(message="show me ebitda", session=session, retry=1)
+			body2 = b"".join(resp2.iter_encoded()).decode()
+		rows2 = [json.loads(line) for line in body2.strip().split("\n") if line.strip()]
+		self.assertEqual(rows2[-1]["type"], "done")
+		self.assertEqual(seen_history["history"], [])
+
+		doc = frappe.get_doc("AI Chat Session", session)
+		self.assertEqual([r.role for r in doc.messages], ["user", "assistant"])
+		self.assertEqual(doc.messages[0].content, "show me ebitda")
+		self.assertEqual(doc.messages[1].content, "EBITDA is 120K")

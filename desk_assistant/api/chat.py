@@ -6,6 +6,7 @@ import json
 import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
+from frappe.utils import cint
 from werkzeug.wrappers import Response
 
 from desk_assistant.utils.agent import iter_agent, run_agent
@@ -26,6 +27,7 @@ from desk_assistant.utils.sessions import (
 	history_for_model,
 	latest_open_session,
 	close_open_sessions,
+	pop_last_turn,
 	public_session,
 )
 
@@ -61,12 +63,19 @@ def get_status() -> dict:
 
 @frappe.whitelist(methods=["POST"])
 @rate_limit(limit=30, seconds=60, methods=["POST"])
-def send(message: str | None = None, session: str | None = None, context: str | None = None) -> dict:
+def send(
+	message: str | None = None,
+	session: str | None = None,
+	context: str | None = None,
+	retry: int | str | None = None,
+) -> dict:
 	assert_can_use_assistant()
 	text = (message or "").strip()
 	if not text:
 		frappe.throw(_("Type a message."))
 	session_name = ensure_session(session)
+	if cint(retry):
+		pop_last_turn(session_name, expected_user_text=text)
 	history = history_for_model(session_name)
 	language = resolve_reply_language(text, history)
 	reply = _complete(
@@ -97,7 +106,12 @@ def send(message: str | None = None, session: str | None = None, context: str | 
 
 @frappe.whitelist(methods=["POST"])
 @rate_limit(limit=30, seconds=60, methods=["POST"])
-def stream(message: str | None = None, session: str | None = None, context: str | None = None):
+def stream(
+	message: str | None = None,
+	session: str | None = None,
+	context: str | None = None,
+	retry: int | str | None = None,
+):
 	"""NDJSON token stream. Tool rounds emit status; the final answer emits delta lines."""
 	assert_can_use_assistant()
 	text = (message or "").strip()
@@ -110,6 +124,8 @@ def stream(message: str | None = None, session: str | None = None, context: str 
 		)
 	try:
 		session_name = ensure_session(session)
+		if cint(retry):
+			pop_last_turn(session_name, expected_user_text=text)
 		history = history_for_model(session_name)
 		language = resolve_reply_language(text, history)
 		model_text = with_user_lock(text, language)

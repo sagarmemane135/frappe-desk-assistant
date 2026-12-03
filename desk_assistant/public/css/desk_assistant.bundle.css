@@ -475,15 +475,34 @@ body.desk-assistant-resizing .desk-assistant-handle {
 	background: var(--subtle-fg, var(--control-bg, #f4f5f6));
 }
 
-.desk-assistant-copy {
-	display: inline-block;
+.desk-assistant-bubble.assistant.is-error {
+	border-color: var(--red-400, rgba(220, 38, 38, 0.45));
+	background: var(--bg-red, rgba(220, 38, 38, 0.06));
+}
+
+.desk-assistant-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
 	margin-top: 8px;
+}
+
+.desk-assistant-copy,
+.desk-assistant-retry {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin-top: 0;
 	font-size: 11px;
 	padding: 1px 8px;
 	line-height: 18px;
 	white-space: nowrap;
 	opacity: 0.72;
 	border-radius: 6px;
+}
+
+.desk-assistant-retry.is-primary-retry {
+	opacity: 1;
 }
 
 .desk-assistant-copy.is-copied {
@@ -493,7 +512,9 @@ body.desk-assistant-resizing .desk-assistant-handle {
 }
 
 .desk-assistant-bubble.assistant:hover .desk-assistant-copy,
-.desk-assistant-copy:focus {
+.desk-assistant-bubble.assistant:hover .desk-assistant-retry,
+.desk-assistant-copy:focus,
+.desk-assistant-retry:focus {
 	opacity: 1;
 }
 
