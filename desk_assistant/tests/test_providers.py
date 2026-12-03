@@ -629,3 +629,37 @@ class TestProviders(FrappeTestCase):
 		msg = _public_http_error(429, "")
 		self.assertIn("rate limit", msg.lower())
 		self.assertIn("gpt-4o-mini", msg)
+
+	def test_iter_sse_retries_on_429(self):
+		import urllib.error
+
+		from desk_assistant.providers.http import iter_sse
+
+		err = urllib.error.HTTPError(
+			"https://api.example/v1",
+			429,
+			"Too Many Requests",
+			{"Retry-After": "0.1"},
+			None,
+		)
+
+		class OkStream:
+			def __init__(self):
+				self._chunks = [b'data: {"text": "retried_ok"}\n\n']
+
+			def readline(self):
+				return self._chunks.pop(0) if self._chunks else b""
+
+			def read1(self, n):
+				return self._chunks.pop(0) if self._chunks else b""
+
+			def close(self):
+				pass
+
+		with patch(
+			"desk_assistant.providers.http.urllib.request.urlopen",
+			side_effect=[err, OkStream()],
+		), patch("desk_assistant.providers.http.time.sleep") as slept:
+			items = list(iter_sse("https://api.example/v1", {}, {"prompt": "hi"}))
+		self.assertEqual(items, [{"text": "retried_ok"}])
+		slept.assert_called()

@@ -132,14 +132,18 @@ desk_assistant.read_local = function () {
 };
 
 desk_assistant.write_local = function (width, collapsed) {
-	localStorage.setItem(
-		"desk_assistant_sidebar",
-		JSON.stringify({
-			layout: desk_assistant.LAYOUT,
-			width: width,
-			collapsed: collapsed,
-		})
-	);
+	try {
+		localStorage.setItem(
+			"desk_assistant_sidebar",
+			JSON.stringify({
+				layout: desk_assistant.LAYOUT,
+				width: width,
+				collapsed: collapsed,
+			})
+		);
+	} catch (e) {
+		// ignore storage quota or privacy-mode errors
+	}
 };
 
 desk_assistant.meta_label = function () {
@@ -154,6 +158,47 @@ desk_assistant.empty_copy = function () {
 		);
 	}
 	return __("Add your API key with the gear, or ask an admin to set a site default.");
+};
+
+desk_assistant.STARTER_PROMPTS = [
+	__("My open ToDos"),
+	__("Top 5 sales invoices this year"),
+	__("Monthly sales bar chart"),
+];
+
+desk_assistant.empty_state_html = function () {
+	const has_key = !!desk_assistant.boot().has_api_key;
+	const copy = desk_assistant.escape_html(desk_assistant.empty_copy());
+	if (!has_key) {
+		return (
+			'<div class="desk-assistant-empty">' +
+			'<div class="da-empty-icon" aria-hidden="true">✦</div>' +
+			'<div class="da-empty-text">' +
+			copy +
+			"</div>" +
+			'<button type="button" class="btn btn-primary btn-xs da-empty-setup">' +
+			desk_assistant.escape_html(__("Configure AI settings")) +
+			"</button>" +
+			"</div>"
+		);
+	}
+	const chips = (desk_assistant.STARTER_PROMPTS || [])
+		.map(function (prompt) {
+			const esc = desk_assistant.escape_html(prompt);
+			return '<button type="button" class="da-starter-chip" data-prompt="' + esc + '">' + esc + "</button>";
+		})
+		.join("");
+	return (
+		'<div class="desk-assistant-empty">' +
+		'<div class="da-empty-icon" aria-hidden="true">✦</div>' +
+		'<div class="da-empty-text">' +
+		copy +
+		"</div>" +
+		'<div class="da-starter-chips">' +
+		chips +
+		"</div>" +
+		"</div>"
+	);
 };
 
 desk_assistant.refresh_header = function () {
@@ -192,7 +237,7 @@ desk_assistant.refresh_status = function () {
 			desk_assistant.apply_status(r.message);
 			const $empty = $("#desk-assistant-messages .desk-assistant-empty");
 			if ($empty.length) {
-				$empty.text(desk_assistant.empty_copy());
+				$empty.replaceWith(desk_assistant.empty_state_html());
 			}
 		},
 	});
@@ -242,13 +287,12 @@ desk_assistant.inject = function (width, collapsed) {
 				</div>
 			</div>
 			<div class="desk-assistant-messages" id="desk-assistant-messages">
-				<div class="desk-assistant-empty">
-					${desk_assistant.empty_copy()}
-				</div>
+				${desk_assistant.empty_state_html()}
 			</div>
 			<div class="desk-assistant-footer">
-				<textarea id="desk-assistant-input" rows="3" placeholder="${__("Ask about invoices, stock, customers…")}"></textarea>
+				<textarea id="desk-assistant-input" rows="2" placeholder="${__("Ask about invoices, stock, customers…")}"></textarea>
 				<div class="desk-assistant-footer-actions">
+					<span class="da-footer-hint">${__("Enter to send")}</span>
 					<button type="button" class="btn btn-default btn-sm da-clear">${__("New")}</button>
 					<button type="button" class="btn btn-default btn-sm da-stop" hidden>${__("Stop")}</button>
 					<button type="button" class="btn btn-primary btn-sm da-send">${__("Send")}</button>
@@ -449,7 +493,9 @@ desk_assistant.linkify_docs = function (text) {
 				")?",
 			"g"
 		);
-		out = out.replace(re, "[" + name + "](" + path + ")");
+		out = out.replace(re, function () {
+			return "[" + name + "](" + path + ")";
+		});
 	});
 	out = out.replace(
 		/\[([^\]]+)\]\((\/(?:desk|app)\/[^)]+)\)\s*\(\s*\/(?:desk|app)\/[^)]+\)/g,
@@ -470,14 +516,28 @@ desk_assistant.desk_href_label = function (path) {
 };
 
 desk_assistant.doc_anchor = function (href, label) {
-	const path = String(href || "")
+	const raw = String(href || "")
+		.replace(/&amp;/g, "&")
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;|&#x27;/g, "'")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
 		.trim()
 		.replace(/ /g, "%20");
+	const is_desk = raw.indexOf("/desk/") === 0 || raw.indexOf("/app/") === 0;
+	const is_ext = /^https?:\/\//i.test(raw);
+	if ((!is_desk && !is_ext) || /["'<>\\\s\u0000-\u001f]/.test(raw)) {
+		return label != null && String(label).trim()
+			? String(label)
+			: desk_assistant.escape_html(raw);
+	}
 	const text =
-		label != null && String(label).trim() ? String(label) : desk_assistant.desk_href_label(path);
-	const cls =
-		path.indexOf("/desk/") === 0 || path.indexOf("/app/") === 0 ? ' class="desk-assistant-doc-link"' : "";
-	return "<a" + cls + ' href="' + desk_assistant.escape_html(path) + '">' + text + "</a>";
+		label != null && String(label).trim()
+			? String(label)
+			: desk_assistant.escape_html(desk_assistant.desk_href_label(raw));
+	const cls = is_desk ? ' class="desk-assistant-doc-link"' : "";
+	const rel = is_ext ? ' target="_blank" rel="noopener noreferrer"' : "";
+	return "<a" + cls + ' href="' + desk_assistant.escape_html(raw) + '"' + rel + ">" + text + "</a>";
 };
 
 desk_assistant.open_desk_path = function (href) {
@@ -500,7 +560,15 @@ desk_assistant.open_desk_path = function (href) {
 };
 
 desk_assistant.escape_html = function (text) {
-	return $("<div>").text(text || "").html();
+	return String(text == null ? "" : text).replace(/[&<>"']/g, function (ch) {
+		return {
+			"&": "&amp;",
+			"<": "&lt;",
+			">": "&gt;",
+			'"': "&quot;",
+			"'": "&#39;",
+		}[ch];
+	});
 };
 
 desk_assistant.format_inline = function (text) {
@@ -604,19 +672,23 @@ desk_assistant.normalize_chart_spec = function (raw) {
 		return null;
 	}
 	const n = Math.min(labels.length, values.length, desk_assistant.MAX_CHART_POINTS);
-	const max_lab = type === "pie" || type === "donut" ? 24 : 10;
+	const max_lab = type === "pie" || type === "donut" ? 28 : 14;
 	const out_labels = [];
+	const full_labels = [];
 	const out_values = [];
 	for (let i = 0; i < n; i++) {
 		const v = desk_assistant.parse_number(values[i]);
 		if (v == null) {
 			continue;
 		}
-		let lab = String(labels[i] == null ? "" : labels[i]).replace(/[*`<>]/g, "").trim();
+		const clean = String(labels[i] == null ? "" : labels[i]).replace(/[*`<>]/g, "").trim();
+		const full = clean || String(i + 1);
+		let lab = full;
 		if (lab.length > max_lab) {
 			lab = lab.slice(0, max_lab - 1) + "…";
 		}
-		out_labels.push(lab || String(i + 1));
+		full_labels.push(full);
+		out_labels.push(lab);
 		out_values.push(v);
 	}
 	if (out_values.length < 2) {
@@ -626,6 +698,7 @@ desk_assistant.normalize_chart_spec = function (raw) {
 		type: type,
 		title: String(spec.title || "").slice(0, 80),
 		labels: out_labels,
+		full_labels: Array.isArray(spec.full_labels) && spec.full_labels.length === out_values.length ? spec.full_labels : full_labels,
 		values: out_values,
 	};
 };
@@ -642,6 +715,11 @@ desk_assistant.strip_chart_fences = function (text) {
 	return String(text || "").replace(/```chart[^\n]*\n[\s\S]*?(```|$)/g, "\n");
 };
 
+desk_assistant._is_numeric_cell = function (raw) {
+	const s = String(raw || "").trim();
+	return Boolean(s) && /^[-+]?[₹$€£]?\s*\d[\d,]*(?:\.\d+)?%?$/.test(s);
+};
+
 desk_assistant.format_table = function (lines) {
 	const rows = [];
 	for (let i = 0; i < lines.length; i++) {
@@ -654,15 +732,33 @@ desk_assistant.format_table = function (lines) {
 		return "";
 	}
 	const width = rows[0].length;
+	const num_cols = [];
+	for (let c = 0; c < width; c++) {
+		let hits = 0;
+		let total = 0;
+		for (let r = 1; r < rows.length; r++) {
+			const cell = (rows[r][c] || "").trim();
+			if (!cell) {
+				continue;
+			}
+			total += 1;
+			if (desk_assistant._is_numeric_cell(cell)) {
+				hits += 1;
+			}
+		}
+		num_cols[c] = total > 0 && hits === total;
+	}
 	let html = '<table class="desk-assistant-table"><thead><tr>';
 	for (let c = 0; c < width; c++) {
-		html += "<th>" + desk_assistant.format_inline(rows[0][c] || "") + "</th>";
+		const cls = num_cols[c] ? ' class="da-num"' : "";
+		html += "<th" + cls + ">" + desk_assistant.format_inline(rows[0][c] || "") + "</th>";
 	}
 	html += "</tr></thead><tbody>";
 	for (let r = 1; r < rows.length; r++) {
 		html += "<tr>";
 		for (let c = 0; c < width; c++) {
-			html += "<td>" + desk_assistant.format_inline(rows[r][c] || "") + "</td>";
+			const cls = num_cols[c] ? ' class="da-num"' : "";
+			html += "<td" + cls + ">" + desk_assistant.format_inline(rows[r][c] || "") + "</td>";
 		}
 		html += "</tr>";
 	}
@@ -790,14 +886,19 @@ desk_assistant.format_reply = function (text, opts) {
 		);
 	}
 	const parts = [];
-	const re = /```chart[^\n]*\n([\s\S]*?)```/g;
+	const re = /```([A-Za-z0-9_-]*)[^\n]*\n([\s\S]*?)```/g;
 	let last = 0;
 	let match;
 	while ((match = re.exec(src))) {
 		if (match.index > last) {
 			parts.push({ kind: "md", text: src.slice(last, match.index) });
 		}
-		parts.push({ kind: "chart", json: match[1] });
+		const lang = (match[1] || "").toLowerCase();
+		if (lang === "chart") {
+			parts.push({ kind: "chart", json: match[2] });
+		} else {
+			parts.push({ kind: "code", lang: lang, text: match[2] });
+		}
 		last = match.index + match[0].length;
 	}
 	if (last < src.length) {
@@ -812,25 +913,42 @@ desk_assistant.format_reply = function (text, opts) {
 				const spec = desk_assistant.normalize_chart_spec(part.json);
 				return spec ? desk_assistant.chart_placeholder(spec) : "";
 			}
+			if (part.kind === "code") {
+				const body = desk_assistant.escape_html(String(part.text || "").replace(/\n$/, ""));
+				return '<pre class="desk-assistant-code"><code>' + body + "</code></pre>";
+			}
 			return desk_assistant.format_markdown(desk_assistant.linkify_docs(part.text));
 		})
 		.join("\n");
 };
 
-desk_assistant.CHART_COLORS = ["#2490ef", "#7cd6fd", "#5e64ff", "#743ee2", "#ffa00a"];
+desk_assistant.CHART_COLORS = [
+	"#2490ef",
+	"#10b981",
+	"#6366f1",
+	"#f59e0b",
+	"#ec4899",
+	"#06b6d4",
+	"#8b5cf6",
+	"#ef4444",
+];
 
 desk_assistant.chart_height = function (el, spec) {
 	const w = Math.max(240, el.clientWidth || el.offsetWidth || 280);
 	if (spec.type === "pie" || spec.type === "donut") {
-		return Math.round(Math.min(360, Math.max(280, w * 0.85)));
+		return Math.round(Math.min(320, Math.max(240, w * 0.78)));
 	}
-	return Math.round(Math.min(280, Math.max(220, w * 0.55)));
+	return Math.round(Math.min(280, Math.max(220, w * 0.56)));
 };
 
 desk_assistant.chart_legend = function (spec) {
 	const wrap = document.createElement("div");
 	wrap.className = "desk-assistant-chart-legend";
-	spec.labels.forEach(function (label, i) {
+	const total = spec.values.reduce(function (sum, v) {
+		return sum + Math.max(0, Number(v) || 0);
+	}, 0);
+	const names = spec.full_labels && spec.full_labels.length === spec.labels.length ? spec.full_labels : spec.labels;
+	spec.values.forEach(function (value, i) {
 		const item = document.createElement("div");
 		item.className = "desk-assistant-chart-legend-item";
 		const swatch = document.createElement("span");
@@ -838,16 +956,87 @@ desk_assistant.chart_legend = function (spec) {
 		swatch.style.background = desk_assistant.CHART_COLORS[i % desk_assistant.CHART_COLORS.length];
 		const name = document.createElement("span");
 		name.className = "desk-assistant-chart-legend-label";
-		name.textContent = label;
+		name.textContent = names[i] || "";
+		name.title = names[i] || "";
 		const val = document.createElement("span");
 		val.className = "desk-assistant-chart-legend-val";
-		val.textContent = Number(spec.values[i]).toLocaleString();
+		const num = Number(value);
+		const pct = total > 0 && num >= 0 ? " (" + ((num / total) * 100).toFixed(1) + "%)" : "";
+		val.textContent = num.toLocaleString() + pct;
 		item.appendChild(swatch);
 		item.appendChild(name);
 		item.appendChild(val);
 		wrap.appendChild(item);
 	});
 	return wrap;
+};
+
+desk_assistant.download_chart_svg = function (el, title) {
+	const svg = el && el.querySelector("svg");
+	if (!svg) {
+		return;
+	}
+	try {
+		const xml = new XMLSerializer().serializeToString(svg);
+		const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement("a");
+		const safe = String(title || "chart")
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-|-$/g, "") || "chart";
+		a.href = url;
+		a.download = safe + ".svg";
+		document.body.appendChild(a);
+		a.click();
+		document.body.removeChild(a);
+		setTimeout(function () {
+			URL.revokeObjectURL(url);
+		}, 1000);
+	} catch (e) {
+		// ignore export errors
+	}
+};
+
+desk_assistant.chart_header = function (el, spec) {
+	const bar = document.createElement("div");
+	bar.className = "desk-assistant-chart-header";
+	const title = document.createElement("div");
+	title.className = "desk-assistant-chart-title";
+	title.textContent = spec.title || __("Chart");
+	bar.appendChild(title);
+
+	const tools = document.createElement("div");
+	tools.className = "desk-assistant-chart-tools";
+	["bar", "line", "pie", "donut"].forEach(function (kind) {
+		const btn = document.createElement("button");
+		btn.type = "button";
+		btn.className = "da-chart-type" + (spec.type === kind ? " is-active" : "");
+		btn.textContent = kind.charAt(0).toUpperCase() + kind.slice(1);
+		btn.title = __("Switch to {0} chart", [kind]);
+		btn.addEventListener("click", function (e) {
+			e.preventDefault();
+			if (spec.type === kind) {
+				return;
+			}
+			const next = Object.assign({}, spec, { type: kind });
+			el.setAttribute("data-spec", encodeURIComponent(JSON.stringify(next)));
+			desk_assistant.mount_charts($(el).parent(), true);
+		});
+		tools.appendChild(btn);
+	});
+	const dl = document.createElement("button");
+	dl.type = "button";
+	dl.className = "da-chart-dl";
+	dl.textContent = "↓";
+	dl.title = __("Download SVG");
+	dl.addEventListener("click", function (e) {
+		e.preventDefault();
+		desk_assistant.download_chart_svg(el, spec.title);
+	});
+	tools.appendChild(dl);
+	bar.appendChild(tools);
+	return bar;
 };
 
 desk_assistant.unmount_chart = function (el) {
@@ -924,22 +1113,23 @@ desk_assistant.mount_charts = function ($root, force) {
 		desk_assistant.unmount_chart(el);
 		const pie = spec.type === "pie" || spec.type === "donut";
 		el.innerHTML = "";
-		if (spec.title) {
-			const title = document.createElement("div");
-			title.className = "desk-assistant-chart-title";
-			title.textContent = spec.title;
-			el.appendChild(title);
-		}
+		el.appendChild(desk_assistant.chart_header(el, spec));
 		const host = document.createElement("div");
 		host.className = "desk-assistant-chart-host";
 		el.appendChild(host);
-		const draw_w = Math.max(el.clientWidth || 0, 240);
+		const draw_w = Math.max((el.clientWidth || 0) - 16, 220);
 		host.style.width = draw_w + "px";
+		const full_map = {};
+		(spec.labels || []).forEach(function (short_lab, idx) {
+			if (spec.full_labels && spec.full_labels[idx]) {
+				full_map[short_lab] = spec.full_labels[idx];
+			}
+		});
 		const args = {
 			title: "",
 			data: {
 				labels: spec.labels,
-				datasets: [{ name: spec.title || " ", values: spec.values }],
+				datasets: [{ name: spec.title || __("Value"), values: spec.values }],
 			},
 			type: spec.type,
 			height: desk_assistant.chart_height(el, spec),
@@ -949,7 +1139,7 @@ desk_assistant.mount_charts = function ($root, force) {
 			truncateLegends: true,
 			tooltipOptions: {
 				formatTooltipX: function (d) {
-					return d;
+					return full_map[d] || d;
 				},
 				formatTooltipY: function (d) {
 					return typeof d === "number" ? d.toLocaleString() : d;
@@ -957,9 +1147,9 @@ desk_assistant.mount_charts = function ($root, force) {
 			},
 		};
 		if (spec.type === "bar" || spec.type === "line") {
-			args.axisOptions = { xAxisMode: "tick", shortenYAxisNumbers: 1 };
-			args.barOptions = { spaceRatio: spec.labels.length > 8 ? 0.45 : 0.3 };
-			args.lineOptions = { hideDots: spec.labels.length > 8, regionFill: 1 };
+			args.axisOptions = { xAxisMode: "tick", yAxisMode: "span", shortenYAxisNumbers: 1 };
+			args.barOptions = { spaceRatio: spec.labels.length > 8 ? 0.42 : 0.28 };
+			args.lineOptions = { hideDots: spec.labels.length > 10, regionFill: 1, dotSize: 4 };
 		}
 		try {
 			el._daChart = new frappe.Chart(host, args);
@@ -1000,6 +1190,14 @@ desk_assistant.add_copy_button = function ($el, text) {
 			e.preventDefault();
 			e.stopPropagation();
 			frappe.utils.copy_to_clipboard(text || "");
+			$btn.text(__("Copied ✓")).addClass("is-copied");
+			clearTimeout($btn.data("da-copy-t"));
+			$btn.data(
+				"da-copy-t",
+				setTimeout(function () {
+					$btn.text(__("Copy")).removeClass("is-copied");
+				}, 1500)
+			);
 		});
 	$el.append($btn);
 };
@@ -1413,21 +1611,84 @@ desk_assistant.session_from_route = function () {
 	return "";
 };
 
+desk_assistant.render_load_more = function () {
+	const $box = $("#desk-assistant-messages");
+	$box.find(".da-load-more-wrap").remove();
+	if (!desk_assistant._has_more || !desk_assistant._oldest_idx || !desk_assistant.session) {
+		return;
+	}
+	const $wrap = $('<div class="da-load-more-wrap">');
+	$('<button type="button" class="btn btn-default btn-xs da-load-more">')
+		.text(__("Load earlier messages"))
+		.on("click", function () {
+			desk_assistant.load_earlier_messages();
+		})
+		.appendTo($wrap);
+	$box.prepend($wrap);
+};
+
+desk_assistant.load_earlier_messages = function () {
+	if (!desk_assistant.session || !desk_assistant._oldest_idx || desk_assistant._loading_more) {
+		return;
+	}
+	desk_assistant._loading_more = true;
+	const box = document.getElementById("desk-assistant-messages");
+	const prev_height = box ? box.scrollHeight : 0;
+	frappe.call({
+		method: "desk_assistant.api.chat.get_session_messages",
+		args: {
+			session: desk_assistant.session,
+			before_idx: desk_assistant._oldest_idx,
+		},
+		callback: function (r) {
+			const data = r.message || {};
+			desk_assistant._has_more = !!data.has_more;
+			if (data.oldest_idx != null) {
+				desk_assistant._oldest_idx = data.oldest_idx;
+			}
+			desk_assistant.merge_citations(data.citations);
+			const $box = $("#desk-assistant-messages");
+			$box.find(".da-load-more-wrap").remove();
+			const rows = data.messages || [];
+			const frag = document.createDocumentFragment();
+			rows.forEach(function (row) {
+				const $el = $("<div>").addClass("desk-assistant-bubble " + row.role);
+				if (row.role === "assistant") {
+					desk_assistant.paint_assistant($el, row.content || "");
+				} else {
+					$el.text(row.content || "");
+				}
+				frag.appendChild($el[0]);
+			});
+			$box.prepend(frag);
+			desk_assistant.render_load_more();
+			desk_assistant.schedule_charts(true);
+			if (box) {
+				box.scrollTop = Math.max(0, box.scrollHeight - prev_height);
+			}
+		},
+		always: function () {
+			desk_assistant._loading_more = false;
+		},
+	});
+};
+
 desk_assistant.apply_session = function (data) {
 	const payload = data || {};
 	desk_assistant.session = payload.session || null;
 	desk_assistant.session_title = payload.title || "";
+	desk_assistant._has_more = !!payload.has_more;
+	desk_assistant._oldest_idx = payload.oldest_idx || null;
 	desk_assistant._doc_links = {};
 	desk_assistant.merge_citations(payload.citations);
 	const rows = payload.messages || [];
 	if (!rows.length) {
-		$("#desk-assistant-messages").html(
-			`<div class="desk-assistant-empty">${desk_assistant.empty_copy()}</div>`
-		);
+		$("#desk-assistant-messages").html(desk_assistant.empty_state_html());
 		desk_assistant.update_context();
 		return;
 	}
 	$("#desk-assistant-messages").empty();
+	desk_assistant.render_load_more();
 	rows.forEach(function (row) {
 		desk_assistant.append_bubble(row.role, row.content || "");
 	});
@@ -1801,24 +2062,59 @@ desk_assistant.bind = function () {
 	$panel.find(".da-send").on("click", function () {
 		desk_assistant.send();
 	});
-	$("#desk-assistant-input").on("keydown", function (e) {
-		if (e.key === "Enter" && !e.shiftKey) {
-			e.preventDefault();
-			desk_assistant.send();
-		}
-	});
+	$("#desk-assistant-input")
+		.on("keydown", function (e) {
+			if (e.key === "Enter" && !e.shiftKey) {
+				e.preventDefault();
+				desk_assistant.send();
+			}
+		})
+		.on("input", function () {
+			this.style.height = "auto";
+			this.style.height = Math.min(140, Math.max(54, this.scrollHeight)) + "px";
+		});
 
 	desk_assistant.bind_resize($panel.find(".desk-assistant-handle"));
 
-	$("#desk-assistant-messages").on("click", "a[href^='/desk/'], a[href^='/app/']", function (e) {
-		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.which === 2) {
-			return;
-		}
-		e.preventDefault();
-		desk_assistant.open_desk_path(this.getAttribute("href") || "");
-	});
+	$("#desk-assistant-messages")
+		.on("click", ".da-starter-chip", function (e) {
+			e.preventDefault();
+			const prompt = $(this).attr("data-prompt") || $(this).text() || "";
+			if (!prompt.trim() || desk_assistant._busy) {
+				return;
+			}
+			$("#desk-assistant-input").val(prompt);
+			desk_assistant.send();
+		})
+		.on("click", ".da-empty-setup", function (e) {
+			e.preventDefault();
+			desk_assistant.show_settings();
+		})
+		.on("click", "a[href^='/desk/'], a[href^='/app/']", function (e) {
+			if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.which === 2) {
+				return;
+			}
+			e.preventDefault();
+			desk_assistant.open_desk_path(this.getAttribute("href") || "");
+		});
 
-	if (frappe.router && frappe.router.on) {
+	if (window.ResizeObserver && !desk_assistant._resize_observer) {
+		const panel_el = document.getElementById("desk-assistant-panel");
+		if (panel_el) {
+			let last_w = panel_el.clientWidth;
+			desk_assistant._resize_observer = new ResizeObserver(function () {
+				const now_w = panel_el.clientWidth;
+				if (now_w && Math.abs(now_w - last_w) > 12) {
+					last_w = now_w;
+					desk_assistant.schedule_charts(true);
+				}
+			});
+			desk_assistant._resize_observer.observe(panel_el);
+		}
+	}
+
+	if (frappe.router && frappe.router.on && !desk_assistant._router_bound) {
+		desk_assistant._router_bound = true;
 		frappe.router.on("change", function () {
 			try {
 				desk_assistant.update_context();
