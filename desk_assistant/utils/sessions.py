@@ -62,6 +62,44 @@ def append_user_message(session: str, user_text: str) -> None:
 		frappe.db.commit()
 
 
+def pop_last_turn(session: str, expected_user_text: str | None = None) -> bool:
+	"""Remove the latest user turn and its tool/assistant rows so Retry replaces it cleanly."""
+	if not session or not frappe.db.exists("AI Chat Session", session):
+		return False
+	_session_meta(session)
+	rows = frappe.db.sql(
+		"""
+		SELECT idx, role, content
+		FROM `tabAI Chat Message`
+		WHERE parent = %s AND parenttype = 'AI Chat Session'
+		ORDER BY idx DESC
+		LIMIT 25
+		""",
+		(session,),
+		as_dict=True,
+	)
+	target_idx = None
+	expected = (expected_user_text or "").strip()[:STORE_CAP]
+	for row in rows:
+		if row.get("role") == "user":
+			if expected and (row.get("content") or "").strip() != expected:
+				return False
+			target_idx = cint(row.get("idx"))
+			break
+	if target_idx is None:
+		return False
+	frappe.db.sql(
+		"""
+		DELETE FROM `tabAI Chat Message`
+		WHERE parent = %s AND parenttype = 'AI Chat Session' AND idx >= %s
+		""",
+		(session, target_idx),
+	)
+	if not frappe.flags.in_test:
+		frappe.db.commit()
+	return True
+
+
 def append_assistant_reply(
 	session: str,
 	assistant_text: str,
