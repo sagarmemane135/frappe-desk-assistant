@@ -31,7 +31,8 @@ desk_assistant.boot = function () {
 };
 
 desk_assistant.start = function () {
-	if (desk_assistant._started) {
+	desk_assistant.bind_realtime();
+	if (desk_assistant._started && document.getElementById("desk-assistant-panel")) {
 		return;
 	}
 	if (desk_assistant.boot().enabled) {
@@ -56,6 +57,82 @@ desk_assistant.start = function () {
 			frappe.boot.desk_assistant = Object.assign({}, desk_assistant.boot(), r.message);
 			desk_assistant._started = true;
 			desk_assistant.mount();
+		},
+	});
+};
+
+desk_assistant.bind_realtime = function () {
+	if (desk_assistant._realtime_bound) {
+		return;
+	}
+	if (!(window.frappe && frappe.realtime && frappe.realtime.on)) {
+		return;
+	}
+	desk_assistant._realtime_bound = true;
+	frappe.realtime.on("desk_assistant_status_changed", function (data) {
+		try {
+			const open_on_enable = !!(data && data.enabled);
+			desk_assistant.sync_live_status(open_on_enable);
+		} catch (e) {
+			console.error(e);
+		}
+	});
+};
+
+desk_assistant.unmount = function () {
+	desk_assistant.stop();
+	if (desk_assistant._resize_observer) {
+		try {
+			desk_assistant._resize_observer.disconnect();
+		} catch (e) {
+			// ignore
+		}
+		desk_assistant._resize_observer = null;
+	}
+	$("#desk-assistant-panel, #desk-assistant-tab").remove();
+	$("body").removeClass(
+		"desk-assistant-docked desk-assistant-open desk-assistant-collapsed desk-assistant-resizing"
+	);
+	desk_assistant._started = false;
+};
+
+desk_assistant.sync_live_status = function (open_on_enable) {
+	if (!frappe.call) {
+		return;
+	}
+	frappe.call({
+		method: "desk_assistant.api.chat.get_status",
+		callback: function (r) {
+			const msg = r.message || { enabled: false };
+			const was_mounted = !!document.getElementById("desk-assistant-panel");
+			if (!msg.enabled) {
+				frappe.boot.desk_assistant = Object.assign({}, desk_assistant.boot(), {
+					enabled: false,
+				});
+				if (was_mounted) {
+					desk_assistant.unmount();
+				}
+				return;
+			}
+			desk_assistant.apply_status(msg);
+			if (!was_mounted) {
+				desk_assistant._started = true;
+				desk_assistant.mount();
+				if (open_on_enable) {
+					desk_assistant.apply_layout(
+						desk_assistant.clamp_width(desk_assistant.current_width()),
+						false
+					);
+				}
+				return;
+			}
+			const $empty = $("#desk-assistant-messages .desk-assistant-empty");
+			if ($empty.length) {
+				$empty.replaceWith(desk_assistant.empty_state_html());
+			}
+			if ($("#desk-assistant-panel").hasClass("is-settings")) {
+				desk_assistant.fill_panel_settings();
+			}
 		},
 	});
 };
@@ -121,6 +198,7 @@ desk_assistant.mount = function () {
 	desk_assistant.update_context();
 	desk_assistant.refresh_status();
 	desk_assistant.restore_session();
+	desk_assistant.maybe_show_tutorial();
 };
 
 desk_assistant.read_local = function () {
@@ -252,6 +330,7 @@ desk_assistant.inject = function (width, collapsed) {
 				<div class="desk-assistant-title">${__("Assistant")}</div>
 				<div class="desk-assistant-meta" title="${frappe.utils.escape_html(meta)}">${frappe.utils.escape_html(meta)}</div>
 				<button type="button" class="btn btn-default btn-xs da-wide" title="${__("Wide")}" aria-pressed="false">⇄</button>
+				<button type="button" class="btn btn-default btn-xs da-help" title="${__("Quick Guide")}">?</button>
 				<button type="button" class="btn btn-default btn-xs da-settings" title="${__("Your AI settings")}">⚙</button>
 				<button type="button" class="btn btn-default btn-xs da-collapse" title="${__("Collapse")}">›</button>
 			</div>
@@ -1202,30 +1281,170 @@ desk_assistant.prompt_for_bubble = function ($el) {
 	if (!$el || !$el.length) {
 		return "";
 	}
+	if ($el.hasClass("user")) {
+		const raw = $el.attr("data-raw-text");
+		if (raw != null && String(raw).trim()) {
+			return String(raw).trim();
+		}
+		const $body = $el.find(".da-user-text");
+		return ($body.length ? $body.text() : $el.text() || "").trim();
+	}
 	const explicit = ($el.attr("data-prompt") || "").trim();
 	if (explicit) {
 		return explicit;
 	}
 	const $prev = $el.prevAll(".desk-assistant-bubble.user").first();
-	return $prev.length ? ($prev.text() || "").trim() : "";
+	return $prev.length ? desk_assistant.prompt_for_bubble($prev) : "";
+};
+
+desk_assistant.paint_user = function ($el, text, opts) {
+	const body = text || "";
+	$el.removeClass("is-editing");
+	$el.attr("data-raw-text", body);
+	if (opts && opts.idx) {
+		$el.attr("data-idx", opts.idx);
+	}
+	$el.empty();
+	$("<div>").addClass("da-user-text").text(body).appendTo($el);
+	const $bar = $('<div class="da-user-actions">');
+	$("<button type='button'>")
+		.addClass("da-user-edit")
+		.text("✎ " + __("Edit"))
+		.attr("title", __("Edit message and resend"))
+		.prop("disabled", !!desk_assistant._busy)
+		.on("click", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			desk_assistant.edit_user_bubble($el);
+		})
+		.appendTo($bar);
+	$("<button type='button'>")
+		.addClass("da-user-retry")
+		.text("↻ " + __("Retry"))
+		.attr("title", __("Retry from this message"))
+		.prop("disabled", !!desk_assistant._busy)
+		.on("click", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			desk_assistant.retry_user_bubble($el);
+		})
+		.appendTo($bar);
+	$el.append($bar);
+};
+
+desk_assistant.edit_user_bubble = function ($el) {
+	if (desk_assistant._busy || !$el || !$el.length || $el.hasClass("is-editing")) {
+		return;
+	}
+	const raw = desk_assistant.prompt_for_bubble($el);
+	const idx = $el.attr("data-idx") || "";
+	$el.addClass("is-editing").empty();
+
+	const $editor = $('<div class="da-user-editor">');
+	const $ta = $('<textarea class="da-user-edit-input" rows="2">')
+		.val(raw)
+		.attr("placeholder", __("Edit your message…"));
+	const auto_size = function () {
+		const el = $ta[0];
+		if (!el) {
+			return;
+		}
+		el.style.height = "auto";
+		el.style.height = Math.min(180, Math.max(48, el.scrollHeight)) + "px";
+	};
+	const submit = function () {
+		const next = ($ta.val() || "").trim();
+		if (!next) {
+			return;
+		}
+		desk_assistant.retry_user_bubble($el, next);
+	};
+	const cancel = function () {
+		desk_assistant.paint_user($el, raw, { idx: idx });
+	};
+	$ta.on("input", auto_size).on("keydown", function (e) {
+		if (e.key === "Enter" && !e.shiftKey) {
+			e.preventDefault();
+			submit();
+		} else if (e.key === "Escape") {
+			e.preventDefault();
+			cancel();
+		}
+	});
+	$editor.append($ta);
+
+	const $actions = $('<div class="da-user-edit-actions">');
+	$("<button type='button'>")
+		.addClass("btn btn-default btn-xs da-user-edit-cancel")
+		.text(__("Cancel"))
+		.on("click", function (e) {
+			e.preventDefault();
+			cancel();
+		})
+		.appendTo($actions);
+	$("<button type='button'>")
+		.addClass("btn btn-primary btn-xs da-user-edit-save")
+		.text(__("Save & Send"))
+		.on("click", function (e) {
+			e.preventDefault();
+			submit();
+		})
+		.appendTo($actions);
+	$editor.append($actions);
+	$el.append($editor);
+	auto_size();
+	$ta.trigger("focus");
+	try {
+		const len = $ta.val().length;
+		$ta[0].setSelectionRange(len, len);
+	} catch (e) {
+		// ignore
+	}
+};
+
+desk_assistant.retry_user_bubble = function ($el, next_text) {
+	if (desk_assistant._busy || !$el || !$el.length) {
+		return;
+	}
+	const prompt = (
+		next_text != null ? String(next_text) : desk_assistant.prompt_for_bubble($el)
+	).trim();
+	if (!prompt) {
+		return;
+	}
+	const from_idx = parseInt($el.attr("data-idx") || "0", 10) || 0;
+	$el.nextAll(".desk-assistant-bubble").remove();
+	desk_assistant.paint_user($el, prompt, { idx: from_idx || undefined });
+	desk_assistant._$active_user = $el;
+	const opts = from_idx > 0 ? { from_idx: from_idx } : { retry: true };
+	if (window.fetch) {
+		desk_assistant.send_stream(prompt, opts);
+	} else {
+		desk_assistant.send_full(prompt, opts);
+	}
 };
 
 desk_assistant.retry_bubble = function ($el) {
 	if (desk_assistant._busy || !$el || !$el.length) {
 		return;
 	}
+	if ($el.hasClass("user")) {
+		desk_assistant.retry_user_bubble($el);
+		return;
+	}
+	const $user = $el.prevAll(".desk-assistant-bubble.user").first();
+	if ($user.length) {
+		desk_assistant.retry_user_bubble($user);
+		return;
+	}
 	const prompt = desk_assistant.prompt_for_bubble($el);
 	if (!prompt) {
 		return;
 	}
-	const $last = $("#desk-assistant-messages .desk-assistant-bubble.assistant").last();
-	const is_last = $last.length && $last[0] === $el[0];
-	if (is_last) {
-		$el.remove();
-	} else {
-		desk_assistant.append_bubble("user", prompt);
-	}
-	const opts = { retry: !!is_last };
+	$el.nextAll(".desk-assistant-bubble").remove();
+	$el.remove();
+	desk_assistant._$active_user = desk_assistant.append_bubble("user", prompt);
+	const opts = { retry: true };
 	if (window.fetch) {
 		desk_assistant.send_stream(prompt, opts);
 	} else {
@@ -1257,19 +1476,19 @@ desk_assistant.add_message_actions = function ($el, text, opts) {
 		});
 	$bar.append($copy);
 
-	const $retry = $("<button type='button'>")
-		.addClass(
-			"desk-assistant-retry btn btn-xs " + (is_error ? "btn-primary is-primary-retry" : "btn-default")
-		)
-		.text("↻ " + __("Retry"))
-		.attr("title", __("Regenerate response"))
-		.prop("disabled", !!desk_assistant._busy)
-		.on("click", function (e) {
-			e.preventDefault();
-			e.stopPropagation();
-			desk_assistant.retry_bubble($el);
-		});
-	$bar.append($retry);
+	if (is_error) {
+		const $retry = $("<button type='button'>")
+			.addClass("desk-assistant-retry btn btn-xs btn-primary is-primary-retry")
+			.text("↻ " + __("Retry"))
+			.attr("title", __("Retry failed message"))
+			.prop("disabled", !!desk_assistant._busy)
+			.on("click", function (e) {
+				e.preventDefault();
+				e.stopPropagation();
+				desk_assistant.retry_bubble($el);
+			});
+		$bar.append($retry);
+	}
 	$el.append($bar);
 };
 
@@ -1294,7 +1513,7 @@ desk_assistant.append_bubble = function (role, text, opts) {
 	if (role === "assistant") {
 		desk_assistant.paint_assistant($el, text || "", opts);
 	} else {
-		$el.text(text || "");
+		desk_assistant.paint_user($el, text || "", opts);
 	}
 	desk_assistant.scroll_messages();
 	return $el;
@@ -1319,7 +1538,7 @@ desk_assistant.schedule_scroll = function () {
 desk_assistant.set_busy = function (busy) {
 	desk_assistant._busy = !!busy;
 	$(".da-send").prop("disabled", !!busy);
-	$(".desk-assistant-retry").prop("disabled", !!busy);
+	$(".desk-assistant-retry, .da-user-edit, .da-user-retry").prop("disabled", !!busy);
 	$(".da-stop").prop("hidden", !busy);
 	$("#desk-assistant-input").prop("disabled", !!busy);
 };
@@ -1476,6 +1695,9 @@ desk_assistant.apply_stream_event = function (event) {
 	}
 	if (event.type === "session" && event.session) {
 		desk_assistant.session = event.session;
+		if (event.user_idx && desk_assistant._$active_user && desk_assistant._$active_user.length) {
+			desk_assistant._$active_user.attr("data-idx", event.user_idx);
+		}
 		return;
 	}
 	if (event.type === "status") {
@@ -1529,7 +1751,7 @@ desk_assistant.send = function () {
 		return;
 	}
 	$input.val("");
-	desk_assistant.append_bubble("user", text);
+	desk_assistant._$active_user = desk_assistant.append_bubble("user", text);
 	if (window.fetch) {
 		desk_assistant.send_stream(text);
 	} else {
@@ -1539,6 +1761,7 @@ desk_assistant.send = function () {
 
 desk_assistant.send_full = function (text, opts) {
 	const retry = !!(opts && opts.retry);
+	const from_idx = (opts && opts.from_idx) || 0;
 	desk_assistant.set_busy(true);
 	frappe.call({
 		method: "desk_assistant.api.chat.send",
@@ -1547,11 +1770,20 @@ desk_assistant.send_full = function (text, opts) {
 			session: desk_assistant.session || "",
 			context: JSON.stringify(desk_assistant.get_context()),
 			retry: retry ? 1 : 0,
+			from_idx: from_idx,
 		},
 		callback: function (r) {
 			const msg = (r.message && r.message.message) || __("No reply from the model.");
 			if (r.message && r.message.session) {
 				desk_assistant.session = r.message.session;
+			}
+			if (
+				r.message &&
+				r.message.user_idx &&
+				desk_assistant._$active_user &&
+				desk_assistant._$active_user.length
+			) {
+				desk_assistant._$active_user.attr("data-idx", r.message.user_idx);
 			}
 			desk_assistant.merge_citations(r.message && r.message.citations);
 			desk_assistant.append_bubble("assistant", msg, { prompt: text });
@@ -1578,6 +1810,7 @@ desk_assistant.send_full = function (text, opts) {
 
 desk_assistant.send_stream = function (text, opts) {
 	const retry = !!(opts && opts.retry);
+	const from_idx = (opts && opts.from_idx) || 0;
 	desk_assistant.set_busy(true);
 	desk_assistant.begin_stream_bubble(text);
 	const controller = new AbortController();
@@ -1587,7 +1820,9 @@ desk_assistant.send_stream = function (text, opts) {
 	body.set("message", text);
 	body.set("session", desk_assistant.session || "");
 	body.set("context", JSON.stringify(desk_assistant.get_context()));
-	if (retry) {
+	if (from_idx > 0) {
+		body.set("from_idx", String(from_idx));
+	} else if (retry) {
 		body.set("retry", "1");
 	}
 	fetch("/api/method/desk_assistant.api.chat.stream", {
@@ -1631,7 +1866,7 @@ desk_assistant.send_stream = function (text, opts) {
 			}
 			if (err && err._fallback) {
 				fallback = true;
-				desk_assistant.send_full(text, { retry: retry });
+				desk_assistant.send_full(text, { retry: retry, from_idx: from_idx });
 				return;
 			}
 			const msg =
@@ -1751,7 +1986,7 @@ desk_assistant.load_earlier_messages = function () {
 				if (row.role === "assistant") {
 					desk_assistant.paint_assistant($el, row.content || "");
 				} else {
-					$el.text(row.content || "");
+					desk_assistant.paint_user($el, row.content || "", { idx: row.idx });
 				}
 				frag.appendChild($el[0]);
 			});
@@ -1785,7 +2020,7 @@ desk_assistant.apply_session = function (data) {
 	$("#desk-assistant-messages").empty();
 	desk_assistant.render_load_more();
 	rows.forEach(function (row) {
-		desk_assistant.append_bubble(row.role, row.content || "");
+		desk_assistant.append_bubble(row.role, row.content || "", { idx: row.idx });
 	});
 	desk_assistant.schedule_charts(true);
 	desk_assistant.schedule_scroll();
@@ -1871,12 +2106,12 @@ desk_assistant.apply_panel_payload = function (msg) {
 		})[0];
 	}
 	if (!row) {
-		row = active;
+		row = active || null;
 	}
 	desk_assistant.apply_profile_fields(row, msg);
 	desk_assistant.apply_status({
-		provider: msg.active_provider || (row && row.provider) || msg.provider || "",
-		model: msg.active_model || (row && row.model) || msg.model || "",
+		provider: msg.active_provider || "",
+		model: msg.active_model || "",
 		has_api_key: msg.has_api_key,
 	});
 	desk_assistant.fetch_panel_models(true);
@@ -1887,16 +2122,16 @@ desk_assistant.fill_profile_select = function (msg) {
 	const profiles = msg.profiles || [];
 	if (!profiles.length) {
 		$sel.append($("<option>").val("").text(__("No saved providers yet")));
+	} else if (!msg.profile) {
+		$sel.append($("<option>").val("").text(__("Site default")));
 	}
 	profiles.forEach(function (row) {
 		const mark = row.is_active ? " ✓" : "";
 		$sel.append($("<option>").val(row.name).text((row.label || row.model || row.provider) + mark));
 	});
 	$sel.append($("<option>").val("__new__").text(__("New provider…")));
-	const current = msg.profile || (profiles[0] && profiles[0].name) || "";
-	if (current) {
-		$sel.val(current);
-	}
+	const current = msg.profile || "";
+	$sel.val(current);
 };
 
 desk_assistant.apply_profile_fields = function (row, msg) {
@@ -1906,6 +2141,14 @@ desk_assistant.apply_profile_fields = function (row, msg) {
 	const has_key = row ? !!row.has_api_key : !!(msg && msg.has_api_key);
 	$("#da-set-provider").val(provider);
 	$("#da-set-model").val(model);
+	if (!provider && msg && msg.active_provider && msg.active_model) {
+		$("#da-set-model").attr(
+			"placeholder",
+			__("Site default ({0} · {1})", [msg.active_provider, msg.active_model])
+		);
+	} else {
+		$("#da-set-model").attr("placeholder", __("e.g. gpt-4o-mini"));
+	}
 	$("#da-set-url").val(url);
 	$("#da-set-key").val("");
 	$("#da-set-key").attr(
@@ -1932,8 +2175,7 @@ desk_assistant.start_new_profile = function () {
 	$("#da-set-key").attr("placeholder", __("Paste your API key"));
 	const provider = $("#da-set-provider").val() || "openai";
 	$("#da-set-provider").val(provider);
-	desk_assistant.apply_panel_provider();
-	desk_assistant.sync_header_from_panel();
+	desk_assistant.apply_panel_provider(true);
 };
 
 desk_assistant.on_profile_change = function () {
@@ -1943,6 +2185,10 @@ desk_assistant.on_profile_change = function () {
 		return;
 	}
 	if (!name) {
+		$("#da-set-provider").val("");
+		$("#da-set-model").val("");
+		$("#da-set-url").val("");
+		$("#da-set-models").empty();
 		return;
 	}
 	frappe.call({
@@ -1973,8 +2219,24 @@ desk_assistant.delete_panel_profile = function () {
 	});
 };
 
-desk_assistant.apply_panel_provider = function () {
-	const provider = $("#da-set-provider").val();
+desk_assistant.apply_panel_provider = function (reset_model) {
+	const provider = $("#da-set-provider").val() || "";
+	$("#da-set-models").empty();
+	if (!provider) {
+		if (reset_model) {
+			$("#da-set-model").val("");
+			$("#da-set-url").val("");
+		}
+		return;
+	}
+	if (reset_model) {
+		const default_model =
+			(desk_assistant._panel_defaults &&
+				desk_assistant._panel_defaults.models &&
+				desk_assistant._panel_defaults.models[provider]) ||
+			"";
+		$("#da-set-model").val(default_model);
+	}
 	const defaults = (desk_assistant.form && desk_assistant.form.DEFAULTS) || {};
 	const fixed = defaults[provider];
 	if (!fixed) {
@@ -2053,7 +2315,6 @@ desk_assistant.save_panel_settings = function () {
 	const provider = $("#da-set-provider").val() || "";
 	const model = $("#da-set-model").val() || "";
 	const is_new = $("#da-set-profile").val() === "__new__";
-	desk_assistant.apply_status({ provider: provider, model: model });
 	frappe.call({
 		method: "desk_assistant.api.sidebar.save_llm_settings",
 		args: {
@@ -2119,6 +2380,9 @@ desk_assistant.bind = function () {
 		desk_assistant.apply_layout(wide, false);
 		$panel.find(".da-wide").attr("title", __("Normal width")).attr("aria-pressed", "true");
 	});
+	$panel.find(".da-help").on("click", function () {
+		desk_assistant.show_tutorial(true);
+	});
 	$panel.find(".da-settings").on("click", function () {
 		desk_assistant.toggle_settings();
 	});
@@ -2132,12 +2396,8 @@ desk_assistant.bind = function () {
 		desk_assistant.delete_panel_profile();
 	});
 	$panel.find("#da-set-provider").on("change", function () {
-		desk_assistant.apply_panel_provider();
-		desk_assistant.sync_header_from_panel();
+		desk_assistant.apply_panel_provider(true);
 		desk_assistant.fetch_panel_models(false);
-	});
-	$panel.find("#da-set-model").on("change input", function () {
-		desk_assistant.sync_header_from_panel();
 	});
 	$panel.find(".da-fetch-models").on("click", function () {
 		desk_assistant.fetch_panel_models(false);
@@ -2252,6 +2512,342 @@ desk_assistant.bind_resize = function ($handle) {
 		$(document).on("mousemove.desk_assistant", on_move);
 		$(document).on("mouseup.desk_assistant", on_up);
 	});
+};
+
+desk_assistant.TUTORIAL_KEY = "desk_assistant_tutorial_seen_v1";
+
+desk_assistant.mark_tutorial_seen = function () {
+	try {
+		localStorage.setItem(desk_assistant.TUTORIAL_KEY, "1");
+	} catch (e) {
+		// ignore storage errors
+	}
+};
+
+desk_assistant.has_seen_tutorial = function () {
+	try {
+		return localStorage.getItem(desk_assistant.TUTORIAL_KEY) === "1";
+	} catch (e) {
+		return true;
+	}
+};
+
+desk_assistant.open_user_settings = function () {
+	const user = (frappe.session && frappe.session.user) || "";
+	if (!user || !frappe.set_route) {
+		return;
+	}
+	if (frappe.db && frappe.db.exists) {
+		frappe.db.exists("User AI Settings", user).then(function (exists) {
+			if (exists) {
+				frappe.set_route("Form", "User AI Settings", user);
+			} else {
+				frappe.new_doc("User AI Settings", { user: user });
+			}
+		});
+		return;
+	}
+	frappe.set_route("Form", "User AI Settings", user);
+};
+
+desk_assistant.tutorial_slides = function () {
+	const esc = desk_assistant.escape_html;
+	return [
+		{
+			badge: __("Overview"),
+			title: __("Welcome to Desk Assistant"),
+			body:
+				'<p class="da-tut-lead">' +
+				esc(
+					__(
+						"Ask questions about your ERP data right from the sidebar — invoices, stock, customers, reports, or the document you currently have open."
+					)
+				) +
+				"</p>" +
+				'<div class="da-tut-points">' +
+				'<div class="da-tut-point">' +
+				'<span class="da-tut-point-ico">🔒</span>' +
+				"<div><strong>" +
+				esc(__("Read-only & permission-safe")) +
+				"</strong><p>" +
+				esc(
+					__(
+						"The assistant can only read records you can already view in Desk. It never modifies data or leaks API keys."
+					)
+				) +
+				"</p></div></div>" +
+				'<div class="da-tut-point">' +
+				'<span class="da-tut-point-ico">📊</span>' +
+				"<div><strong>" +
+				esc(__("Tables, charts & clickable links")) +
+				"</strong><p>" +
+				esc(
+					__(
+						"Ask for a bar, line, pie, or donut chart to switch views inline, export SVG, or jump straight to cited records."
+					)
+				) +
+				"</p></div></div>" +
+				'<div class="da-tut-point">' +
+				'<span class="da-tut-point-ico">⚡</span>' +
+				"<div><strong>" +
+				esc(__("Works anywhere in Desk")) +
+				"</strong><p>" +
+				esc(
+					__(
+						"Open any document and ask about it directly, or collapse/resize the sidebar anytime."
+					)
+				) +
+				"</p></div></div>" +
+				"</div>",
+		},
+		{
+			badge: __("Configuration"),
+			title: __("AI Assistant Settings vs. User AI Settings"),
+			body:
+				'<p class="da-tut-lead">' +
+				esc(
+					__(
+						"There are two settings DocTypes — one controlled site-wide by admins, and one personal to each user."
+					)
+				) +
+				"</p>" +
+				'<div class="da-tut-compare">' +
+				'<div class="da-tut-card">' +
+				'<div class="da-tut-card-tag is-site">' +
+				esc(__("Site-Wide · Admin")) +
+				"</div>" +
+				"<h4>" +
+				esc(__("AI Assistant Settings")) +
+				"</h4>" +
+				"<ul>" +
+				"<li>" +
+				esc(__("Master ON / OFF switch for the entire site")) +
+				"</li>" +
+				"<li>" +
+				esc(__("Shared default provider, model & API key for all users")) +
+				"</li>" +
+				"<li>" +
+				esc(__("Optional Allowed DocTypes, row/token limits & audit retention")) +
+				"</li>" +
+				"</ul>" +
+				'<button type="button" class="btn btn-default btn-xs da-tut-open-site">' +
+				esc(__("Open AI Assistant Settings")) +
+				"</button>" +
+				"</div>" +
+				'<div class="da-tut-card">' +
+				'<div class="da-tut-card-tag is-user">' +
+				esc(__("Personal · Per User")) +
+				"</div>" +
+				"<h4>" +
+				esc(__("User AI Settings")) +
+				"</h4>" +
+				"<ul>" +
+				"<li>" +
+				esc(__("Your own private API keys & saved providers (OpenAI, Claude, Groq…)")) +
+				"</li>" +
+				"<li>" +
+				esc(__("Quick-switch saved models anytime via ⚙ in the sidebar")) +
+				"</li>" +
+				"<li>" +
+				esc(__("Overrides the site default for your account only")) +
+				"</li>" +
+				"</ul>" +
+				'<button type="button" class="btn btn-default btn-xs da-tut-open-user">' +
+				esc(__("Open User AI Settings")) +
+				"</button>" +
+				"</div>" +
+				"</div>" +
+				'<div class="da-tut-callout"><strong>' +
+				esc(__("Priority rule:")) +
+				"</strong> " +
+				esc(
+					__(
+						"Your active profile in User AI Settings is used first. Leave it on Site default to inherit the shared key from AI Assistant Settings."
+					)
+				) +
+				"</div>",
+		},
+		{
+			badge: __("Chat Tips"),
+			title: __("Edit, Retry & Iterate Faster"),
+			body:
+				'<p class="da-tut-lead">' +
+				esc(__("A few handy controls to get better answers faster:")) +
+				"</p>" +
+				'<div class="da-tut-points">' +
+				'<div class="da-tut-point">' +
+				'<span class="da-tut-point-ico">✎</span>' +
+				"<div><strong>" +
+				esc(__("Edit & Retry on your messages")) +
+				"</strong><p>" +
+				esc(
+					__(
+						"Hover any message you sent and click Edit to refine your prompt, or Retry to run it again. Editing an older message refreshes everything below it."
+					)
+				) +
+				"</p></div></div>" +
+				'<div class="da-tut-point">' +
+				'<span class="da-tut-point-ico">⚙</span>' +
+				"<div><strong>" +
+				esc(__("Switch models from the sidebar")) +
+				"</strong><p>" +
+				esc(
+					__(
+						"Click the gear icon in the sidebar header to add multiple providers, fetch available models, and test your connection without leaving your screen."
+					)
+				) +
+				"</p></div></div>" +
+				'<div class="da-tut-point">' +
+				'<span class="da-tut-point-ico">?</span>' +
+				"<div><strong>" +
+				esc(__("Reopen this guide anytime")) +
+				"</strong><p>" +
+				esc(
+					__(
+						"Click the ? button in the sidebar header or Quick Guide on either Settings form whenever you need a refresher."
+					)
+				) +
+				"</p></div></div>" +
+				"</div>",
+		},
+	];
+};
+
+desk_assistant.maybe_show_tutorial = function (allow_without_panel) {
+	if (desk_assistant._tutorial_checked || desk_assistant.has_seen_tutorial()) {
+		return;
+	}
+	desk_assistant._tutorial_checked = true;
+	setTimeout(function () {
+		if (
+			!desk_assistant.has_seen_tutorial() &&
+			(allow_without_panel || document.getElementById("desk-assistant-panel"))
+		) {
+			desk_assistant.show_tutorial(false);
+		}
+	}, 450);
+};
+
+desk_assistant.show_tutorial = function (force) {
+	if (!(window.frappe && frappe.ui && frappe.ui.Dialog)) {
+		return;
+	}
+	if (!force && desk_assistant.has_seen_tutorial()) {
+		return;
+	}
+	const slides = desk_assistant.tutorial_slides();
+	let step = 0;
+	if (desk_assistant._tutorial_dialog) {
+		try {
+			desk_assistant._tutorial_dialog.hide();
+		} catch (e) {
+			// ignore
+		}
+	}
+	const d = new frappe.ui.Dialog({
+		title: __("Desk Assistant Quick Guide"),
+		size: "large",
+		fields: [{ fieldtype: "HTML", fieldname: "guide_html" }],
+		onhide: function () {
+			desk_assistant.mark_tutorial_seen();
+			if (desk_assistant._tutorial_dialog === d) {
+				desk_assistant._tutorial_dialog = null;
+			}
+		},
+	});
+	desk_assistant._tutorial_dialog = d;
+
+	const render = function () {
+		const slide = slides[step];
+		const dots = slides
+			.map(function (_s, idx) {
+				return (
+					'<button type="button" class="da-tut-dot' +
+					(idx === step ? " is-active" : "") +
+					'" data-step="' +
+					idx +
+					'" aria-label="' +
+					desk_assistant.escape_html(__("Step {0}", [idx + 1])) +
+					'"></button>'
+				);
+			})
+			.join("");
+		const html =
+			'<div class="da-tut-wrap">' +
+			'<div class="da-tut-top">' +
+			'<span class="da-tut-badge">' +
+			desk_assistant.escape_html(slide.badge) +
+			"</span>" +
+			'<span class="da-tut-step-count">' +
+			(step + 1) +
+			" / " +
+			slides.length +
+			"</span>" +
+			"</div>" +
+			'<h3 class="da-tut-title">' +
+			desk_assistant.escape_html(slide.title) +
+			"</h3>" +
+			'<div class="da-tut-body">' +
+			slide.body +
+			"</div>" +
+			'<div class="da-tut-footer">' +
+			'<div class="da-tut-dots">' +
+			dots +
+			"</div>" +
+			'<div class="da-tut-nav">' +
+			(step > 0
+				? '<button type="button" class="btn btn-default btn-sm da-tut-prev">' +
+				  desk_assistant.escape_html(__("Back")) +
+				  "</button>"
+				: "") +
+			(step < slides.length - 1
+				? '<button type="button" class="btn btn-primary btn-sm da-tut-next">' +
+				  desk_assistant.escape_html(__("Next")) +
+				  "</button>"
+				: '<button type="button" class="btn btn-primary btn-sm da-tut-done">' +
+				  desk_assistant.escape_html(__("Get Started")) +
+				  "</button>") +
+			"</div>" +
+			"</div>" +
+			"</div>";
+		const $slot = d.fields_dict.guide_html.$wrapper;
+		$slot.html(html);
+		$slot.find(".da-tut-dot").on("click", function () {
+			step = parseInt($(this).attr("data-step") || "0", 10) || 0;
+			render();
+		});
+		$slot.find(".da-tut-prev").on("click", function () {
+			if (step > 0) {
+				step -= 1;
+				render();
+			}
+		});
+		$slot.find(".da-tut-next").on("click", function () {
+			if (step < slides.length - 1) {
+				step += 1;
+				render();
+			}
+		});
+		$slot.find(".da-tut-done").on("click", function () {
+			desk_assistant.mark_tutorial_seen();
+			d.hide();
+		});
+		$slot.find(".da-tut-open-site").on("click", function () {
+			desk_assistant.mark_tutorial_seen();
+			d.hide();
+			if (frappe.set_route) {
+				frappe.set_route("Form", "AI Assistant Settings");
+			}
+		});
+		$slot.find(".da-tut-open-user").on("click", function () {
+			desk_assistant.mark_tutorial_seen();
+			d.hide();
+			desk_assistant.open_user_settings();
+		});
+	};
+
+	render();
+	d.show();
 };
 
 $(document).on("app_ready", function () {

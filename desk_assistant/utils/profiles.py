@@ -74,10 +74,12 @@ def upsert_profile(doc, *, name: str | None, as_new: bool, provider: str, model:
 				break
 	if row is None:
 		row = doc.append("profiles", {})
+	prev_auto = profile_label(row.provider, row.model) if (row.provider or row.model) else ""
 	row.provider = provider
 	row.model = model
 	row.base_url = base_url
-	if not (row.profile_name or "").strip():
+	current_name = (row.profile_name or "").strip()
+	if not current_name or (prev_auto and current_name == prev_auto):
 		row.profile_name = profile_label(provider, model)
 	if api_key:
 		row.api_key = api_key

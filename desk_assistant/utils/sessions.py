@@ -51,15 +51,34 @@ def history_for_model(session: str) -> list[dict]:
 	return out
 
 
-def append_user_message(session: str, user_text: str) -> None:
+def append_user_message(session: str, user_text: str) -> int:
 	"""O(1) direct row append so user prompts survive aborts without loading full history."""
-	_append_rows(
+	idxs = _append_rows(
 		session,
 		[{"role": "user", "content": (user_text or "")[:STORE_CAP]}],
 		title_candidate=user_text,
 	)
 	if not frappe.flags.in_test:
 		frappe.db.commit()
+	return idxs[0] if idxs else 0
+
+
+def truncate_from_idx(session: str, from_idx: int) -> bool:
+	"""Delete the user message at `from_idx` and all subsequent rows so an edited/retried turn branches cleanly."""
+	target = cint(from_idx)
+	if not session or target <= 0 or not frappe.db.exists("AI Chat Session", session):
+		return False
+	_session_meta(session)
+	frappe.db.sql(
+		"""
+		DELETE FROM `tabAI Chat Message`
+		WHERE parent = %s AND parenttype = 'AI Chat Session' AND idx >= %s
+		""",
+		(session, target),
+	)
+	if not frappe.flags.in_test:
+		frappe.db.commit()
+	return True
 
 
 def pop_last_turn(session: str, expected_user_text: str | None = None) -> bool:
@@ -126,11 +145,11 @@ def append_turn(
 	provider: str = "",
 	model: str = "",
 	tool_rows: list[dict] | None = None,
-) -> None:
+) -> int:
 	rows = [{"role": "user", "content": (user_text or "")[:STORE_CAP]}]
 	rows.extend(_format_tool_rows(tool_rows))
 	rows.append({"role": "assistant", "content": (assistant_text or "")[:STORE_CAP]})
-	_append_rows(
+	idxs = _append_rows(
 		session,
 		rows,
 		title_candidate=user_text,
@@ -139,6 +158,7 @@ def append_turn(
 	)
 	if not frappe.flags.in_test:
 		frappe.db.commit()
+	return idxs[0] if idxs else 0
 
 
 def public_session(
@@ -299,7 +319,7 @@ def _append_rows(
 	title_candidate: str = "",
 	provider: str = "",
 	model: str = "",
-) -> None:
+) -> list[int]:
 	meta = _session_meta(session)
 	max_idx = cint(
 		frappe.db.sql(
@@ -311,7 +331,9 @@ def _append_rows(
 			(session,),
 		)[0][0]
 	)
+	inserted_idxs: list[int] = []
 	for offset, item in enumerate(rows, start=1):
+		row_idx = max_idx + offset
 		payload = item.get("tool_payload")
 		if isinstance(payload, (dict, list)):
 			payload = json.dumps(payload, default=str)[:TOOL_PAYLOAD_CAP]
@@ -321,7 +343,7 @@ def _append_rows(
 				"parent": session,
 				"parenttype": "AI Chat Session",
 				"parentfield": "messages",
-				"idx": max_idx + offset,
+				"idx": row_idx,
 				"role": item.get("role") or "assistant",
 				"content": (item.get("content") or "")[:STORE_CAP],
 				"tool_name": (item.get("tool_name") or "")[:140],
@@ -329,6 +351,7 @@ def _append_rows(
 			}
 		)
 		row_doc.db_insert()
+		inserted_idxs.append(row_idx)
 
 	updates = {}
 	if title_candidate and (not meta.get("title") or meta.get("title") == "Chat"):
@@ -342,6 +365,7 @@ def _append_rows(
 		frappe.db.set_value("AI Chat Session", session, updates)
 	else:
 		frappe.db.set_value("AI Chat Session", session, "modified", now_datetime(), update_modified=False)
+	return inserted_idxs
 
 
 def _format_tool_rows(tool_rows: list[dict] | None) -> list[dict]:

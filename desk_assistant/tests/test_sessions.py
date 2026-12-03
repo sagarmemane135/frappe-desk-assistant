@@ -345,3 +345,70 @@ class TestSessions(FrappeTestCase):
 		self.assertEqual([r.role for r in doc.messages], ["user", "assistant"])
 		self.assertEqual(doc.messages[0].content, "show me ebitda")
 		self.assertEqual(doc.messages[1].content, "EBITDA is 120K")
+
+	def test_edit_older_user_message_truncates_below_and_regenerates(self):
+		import json
+
+		from desk_assistant.api.chat import stream
+		from desk_assistant.utils.sessions import append_turn, ensure_session, public_session
+
+		cfg = LLMConfig(
+			provider="openai",
+			model="gpt-4o",
+			api_key="sk-test",
+			base_url="https://api.openai.com/v1",
+			max_tokens=256,
+			source="user",
+		)
+		session = ensure_session(None)
+		idx1 = append_turn(session, "first question", "first answer", provider="openai", model="gpt-4o")
+		idx2 = append_turn(session, "second question", "second answer", provider="openai", model="gpt-4o")
+		idx3 = append_turn(session, "third question", "third answer", provider="openai", model="gpt-4o")
+		self.assertLess(idx1, idx2)
+		self.assertLess(idx2, idx3)
+
+		seen_history = {}
+
+		def fake_regen(*args, **kwargs):
+			seen_history["history"] = kwargs.get("history")
+			yield {"type": "delta", "text": "updated second answer"}
+			yield {
+				"type": "done",
+				"result": {
+					"text": "updated second answer",
+					"provider": "openai",
+					"model": "gpt-4o",
+					"tool_rows": [],
+				},
+			}
+
+		with (
+			patch("desk_assistant.api.chat.resolve_llm_config", return_value=cfg),
+			patch("desk_assistant.api.chat.iter_agent", side_effect=fake_regen),
+		):
+			resp = stream(message="edited second question", session=session, from_idx=idx2)
+			body = b"".join(resp.iter_encoded()).decode()
+
+		events = [json.loads(line) for line in body.strip().split("\n") if line.strip()]
+		self.assertEqual(events[0]["type"], "session")
+		self.assertGreater(events[0]["user_idx"], idx1)
+		self.assertEqual(events[-1]["type"], "done")
+		# Only turn 1 should remain in history before regenerating turn 2
+		self.assertEqual(
+			seen_history["history"],
+			[
+				{"role": "user", "content": "first question"},
+				{"role": "assistant", "content": "first answer"},
+			],
+		)
+		# Turn 3 must be completely gone, replaced by the edited turn 2 + new answer
+		pub = public_session(session)
+		self.assertEqual(
+			[(m["role"], m["content"]) for m in pub["messages"]],
+			[
+				("user", "first question"),
+				("assistant", "first answer"),
+				("user", "edited second question"),
+				("assistant", "updated second answer"),
+			],
+		)

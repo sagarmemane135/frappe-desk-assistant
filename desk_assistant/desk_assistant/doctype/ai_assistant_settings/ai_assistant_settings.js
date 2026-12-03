@@ -14,6 +14,19 @@ frappe.ui.form.on("AI Assistant Settings", {
 				source: "site",
 			});
 		}
+		if (window.desk_assistant && desk_assistant.show_tutorial) {
+			frm.add_custom_button(__("Quick Guide"), () => {
+				desk_assistant.show_tutorial(true);
+			});
+		}
+		if (window.desk_assistant && desk_assistant.maybe_show_tutorial) {
+			desk_assistant.maybe_show_tutorial(true);
+		}
+	},
+	after_save(frm) {
+		if (window.desk_assistant && desk_assistant.sync_live_status) {
+			desk_assistant.sync_live_status(!!frm.doc.enabled);
+		}
 	},
 	fetch_models(frm) {
 		if (desk_assistant && desk_assistant.form) {
