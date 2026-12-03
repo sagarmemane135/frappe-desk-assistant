@@ -80,6 +80,19 @@ body.desk-assistant-resizing .desk-assistant-handle {
 	line-height: 1.2;
 }
 
+.desk-assistant-header .da-header-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+}
+
+.desk-assistant-header .da-header-btn svg {
+	display: block;
+}
+
 .desk-assistant-context {
 	display: none;
 	padding: 6px 14px;
@@ -262,25 +275,38 @@ body.desk-assistant-resizing .desk-assistant-handle {
 
 .desk-assistant-bubble.user {
 	align-self: flex-end;
-	background: var(--primary, #2490ef);
-	color: #fff;
-	border-bottom-right-radius: 4px;
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-	position: relative;
+	align-items: flex-end;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 0;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	color: inherit;
+	white-space: normal;
 }
 
-.da-user-text {
+.da-user-pill {
+	background: var(--primary, #2490ef);
+	color: #fff;
+	padding: 8px 14px;
+	border-radius: 18px;
+	border-bottom-right-radius: 4px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 	white-space: pre-wrap;
 	word-break: break-word;
+	max-width: 100%;
 }
 
 .da-user-actions {
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
-	gap: 4px;
-	margin-top: 6px;
-	opacity: 0.72;
+	gap: 2px;
+	padding-right: 2px;
+	opacity: 0.45;
 	transition: opacity 0.15s ease;
 }
 
@@ -289,36 +315,57 @@ body.desk-assistant-resizing .desk-assistant-handle {
 	opacity: 1;
 }
 
-.da-user-edit,
-.da-user-retry {
+.da-icon-btn {
 	appearance: none;
-	border: 1px solid rgba(255, 255, 255, 0.35);
-	background: rgba(255, 255, 255, 0.14);
-	color: #fff;
-	font-size: 11px;
-	line-height: 17px;
-	padding: 1px 7px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--text-muted);
 	border-radius: 6px;
 	cursor: pointer;
-	white-space: nowrap;
-	transition: background 0.15s ease, border-color 0.15s ease;
+	transition: color 0.15s ease, background 0.15s ease;
 }
 
-.da-user-edit:hover:not(:disabled),
-.da-user-retry:hover:not(:disabled) {
-	background: rgba(255, 255, 255, 0.26);
-	border-color: rgba(255, 255, 255, 0.6);
+.da-icon-btn svg {
+	display: block;
+	pointer-events: none;
 }
 
-.da-user-edit:disabled,
-.da-user-retry:disabled {
-	opacity: 0.45;
+.da-icon-btn:hover:not(:disabled),
+.da-icon-btn:focus-visible:not(:disabled) {
+	color: var(--text-color);
+	background: var(--subtle-fg, rgba(128, 128, 128, 0.14));
+	outline: none;
+}
+
+.da-icon-btn:disabled {
+	opacity: 0.35;
 	cursor: not-allowed;
+}
+
+.da-icon-btn.is-copied {
+	color: var(--green-600, #16a34a);
+}
+
+.da-icon-btn.is-primary-retry {
+	color: var(--red-600, #dc2626);
+}
+
+.da-icon-btn.is-primary-retry:hover:not(:disabled) {
+	color: var(--red-700, #b91c1c);
+	background: var(--bg-red, rgba(220, 38, 38, 0.12));
 }
 
 .desk-assistant-bubble.user.is-editing {
 	align-self: stretch;
+	align-items: stretch;
 	max-width: 100%;
+	padding: 10px 12px;
 	background: var(--bg-color, #fff);
 	color: var(--text-color);
 	border: 1px solid var(--primary, #2490ef);
@@ -560,38 +607,16 @@ body.desk-assistant-resizing .desk-assistant-handle {
 .desk-assistant-actions {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	margin-top: 8px;
+	gap: 2px;
+	margin-top: 6px;
+	margin-left: -4px;
+	opacity: 0.6;
+	transition: opacity 0.15s ease;
 }
 
-.desk-assistant-copy,
-.desk-assistant-retry {
-	display: inline-flex;
-	align-items: center;
-	gap: 3px;
-	margin-top: 0;
-	font-size: 11px;
-	padding: 1px 8px;
-	line-height: 18px;
-	white-space: nowrap;
-	opacity: 0.72;
-	border-radius: 6px;
-}
-
-.desk-assistant-retry.is-primary-retry {
-	opacity: 1;
-}
-
-.desk-assistant-copy.is-copied {
-	opacity: 1;
-	color: var(--green-600, #16a34a);
-	border-color: var(--green-500, #22c55e);
-}
-
-.desk-assistant-bubble.assistant:hover .desk-assistant-copy,
-.desk-assistant-bubble.assistant:hover .desk-assistant-retry,
-.desk-assistant-copy:focus,
-.desk-assistant-retry:focus {
+.desk-assistant-bubble.assistant:hover .desk-assistant-actions,
+.desk-assistant-bubble.assistant:focus-within .desk-assistant-actions,
+.desk-assistant-bubble.assistant.is-error .desk-assistant-actions {
 	opacity: 1;
 }
 
@@ -874,8 +899,12 @@ body.desk-assistant-resizing {
 	justify-content: center;
 	background: var(--bg-color, #fff);
 	border: 1px solid var(--border-color);
+	color: var(--primary, #2490ef);
 	flex-shrink: 0;
-	font-size: 14px;
+}
+
+.da-tut-point-ico svg {
+	display: block;
 }
 
 .da-tut-point strong {

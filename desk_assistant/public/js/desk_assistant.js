@@ -26,6 +26,21 @@ desk_assistant.PROVIDERS = [
 	"openai_compatible",
 ];
 
+desk_assistant.ICONS = {
+	copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+	check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+	retry: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>',
+	edit: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
+	sparkles: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>',
+	shield: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
+	chart: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="1"/><rect x="13" y="6" width="3" height="11" rx="1"/></svg>',
+	layers: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg>',
+	settings: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+	help: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+	wide: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 8 3 12 7 16"/><polyline points="17 8 21 12 17 16"/><line x1="3" y1="12" x2="21" y2="12"/></svg>',
+	collapse: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
+};
+
 desk_assistant.boot = function () {
 	return frappe.boot.desk_assistant || { enabled: false };
 };
@@ -96,7 +111,20 @@ desk_assistant.unmount = function () {
 	desk_assistant._started = false;
 };
 
-desk_assistant.sync_live_status = function (open_on_enable) {
+desk_assistant.reload_open_settings_form = function () {
+	if (
+		window.cur_frm &&
+		cur_frm.doctype === "User AI Settings" &&
+		cur_frm.doc &&
+		cur_frm.doc.user === frappe.session.user &&
+		!cur_frm.is_dirty() &&
+		typeof cur_frm.reload_doc === "function"
+	) {
+		cur_frm.reload_doc();
+	}
+};
+
+desk_assistant.sync_live_status = function (open_on_enable, on_done) {
 	if (!frappe.call) {
 		return;
 	}
@@ -112,6 +140,9 @@ desk_assistant.sync_live_status = function (open_on_enable) {
 				if (was_mounted) {
 					desk_assistant.unmount();
 				}
+				if (typeof on_done === "function") {
+					on_done(msg);
+				}
 				return;
 			}
 			desk_assistant.apply_status(msg);
@@ -124,6 +155,9 @@ desk_assistant.sync_live_status = function (open_on_enable) {
 						false
 					);
 				}
+				if (typeof on_done === "function") {
+					on_done(msg);
+				}
 				return;
 			}
 			const $empty = $("#desk-assistant-messages .desk-assistant-empty");
@@ -132,6 +166,9 @@ desk_assistant.sync_live_status = function (open_on_enable) {
 			}
 			if ($("#desk-assistant-panel").hasClass("is-settings")) {
 				desk_assistant.fill_panel_settings();
+			}
+			if (typeof on_done === "function") {
+				on_done(msg);
 			}
 		},
 	});
@@ -250,7 +287,9 @@ desk_assistant.empty_state_html = function () {
 	if (!has_key) {
 		return (
 			'<div class="desk-assistant-empty">' +
-			'<div class="da-empty-icon" aria-hidden="true">✦</div>' +
+			'<div class="da-empty-icon" aria-hidden="true">' +
+			desk_assistant.ICONS.sparkles +
+			"</div>" +
 			'<div class="da-empty-text">' +
 			copy +
 			"</div>" +
@@ -268,7 +307,9 @@ desk_assistant.empty_state_html = function () {
 		.join("");
 	return (
 		'<div class="desk-assistant-empty">' +
-		'<div class="da-empty-icon" aria-hidden="true">✦</div>' +
+		'<div class="da-empty-icon" aria-hidden="true">' +
+		desk_assistant.ICONS.sparkles +
+		"</div>" +
 		'<div class="da-empty-text">' +
 		copy +
 		"</div>" +
@@ -329,10 +370,10 @@ desk_assistant.inject = function (width, collapsed) {
 			<div class="desk-assistant-header">
 				<div class="desk-assistant-title">${__("Assistant")}</div>
 				<div class="desk-assistant-meta" title="${frappe.utils.escape_html(meta)}">${frappe.utils.escape_html(meta)}</div>
-				<button type="button" class="btn btn-default btn-xs da-wide" title="${__("Wide")}" aria-pressed="false">⇄</button>
-				<button type="button" class="btn btn-default btn-xs da-help" title="${__("Quick Guide")}">?</button>
-				<button type="button" class="btn btn-default btn-xs da-settings" title="${__("Your AI settings")}">⚙</button>
-				<button type="button" class="btn btn-default btn-xs da-collapse" title="${__("Collapse")}">›</button>
+				<button type="button" class="btn btn-default btn-xs da-header-btn da-wide" title="${__("Wide")}" aria-pressed="false">${desk_assistant.ICONS.wide}</button>
+				<button type="button" class="btn btn-default btn-xs da-header-btn da-help" title="${__("Quick Guide")}">${desk_assistant.ICONS.help}</button>
+				<button type="button" class="btn btn-default btn-xs da-header-btn da-settings" title="${__("Your AI settings")}">${desk_assistant.ICONS.settings}</button>
+				<button type="button" class="btn btn-default btn-xs da-header-btn da-collapse" title="${__("Collapse")}">${desk_assistant.ICONS.collapse}</button>
 			</div>
 			<div class="desk-assistant-context" id="desk-assistant-context"></div>
 			<div class="desk-assistant-settings" id="desk-assistant-settings" hidden>
@@ -1286,7 +1327,7 @@ desk_assistant.prompt_for_bubble = function ($el) {
 		if (raw != null && String(raw).trim()) {
 			return String(raw).trim();
 		}
-		const $body = $el.find(".da-user-text");
+		const $body = $el.find(".da-user-pill, .da-user-text").first();
 		return ($body.length ? $body.text() : $el.text() || "").trim();
 	}
 	const explicit = ($el.attr("data-prompt") || "").trim();
@@ -1297,6 +1338,34 @@ desk_assistant.prompt_for_bubble = function ($el) {
 	return $prev.length ? desk_assistant.prompt_for_bubble($prev) : "";
 };
 
+desk_assistant.make_copy_icon_btn = function (text, extra_cls) {
+	const $copy = $("<button type='button'>")
+		.addClass("da-icon-btn " + (extra_cls || ""))
+		.html(desk_assistant.ICONS.copy)
+		.attr("title", __("Copy"))
+		.attr("aria-label", __("Copy"))
+		.on("click", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			frappe.utils.copy_to_clipboard(text || "");
+			$copy
+				.html(desk_assistant.ICONS.check)
+				.addClass("is-copied")
+				.attr("title", __("Copied"));
+			clearTimeout($copy.data("da-copy-t"));
+			$copy.data(
+				"da-copy-t",
+				setTimeout(function () {
+					$copy
+						.html(desk_assistant.ICONS.copy)
+						.removeClass("is-copied")
+						.attr("title", __("Copy"));
+				}, 1500)
+			);
+		});
+	return $copy;
+};
+
 desk_assistant.paint_user = function ($el, text, opts) {
 	const body = text || "";
 	$el.removeClass("is-editing");
@@ -1305,28 +1374,31 @@ desk_assistant.paint_user = function ($el, text, opts) {
 		$el.attr("data-idx", opts.idx);
 	}
 	$el.empty();
-	$("<div>").addClass("da-user-text").text(body).appendTo($el);
+	$("<div>").addClass("da-user-pill").text(body).appendTo($el);
 	const $bar = $('<div class="da-user-actions">');
+	$bar.append(desk_assistant.make_copy_icon_btn(body, "da-user-copy"));
 	$("<button type='button'>")
-		.addClass("da-user-edit")
-		.text("✎ " + __("Edit"))
-		.attr("title", __("Edit message and resend"))
-		.prop("disabled", !!desk_assistant._busy)
-		.on("click", function (e) {
-			e.preventDefault();
-			e.stopPropagation();
-			desk_assistant.edit_user_bubble($el);
-		})
-		.appendTo($bar);
-	$("<button type='button'>")
-		.addClass("da-user-retry")
-		.text("↻ " + __("Retry"))
+		.addClass("da-icon-btn da-user-retry")
+		.html(desk_assistant.ICONS.retry)
 		.attr("title", __("Retry from this message"))
+		.attr("aria-label", __("Retry"))
 		.prop("disabled", !!desk_assistant._busy)
 		.on("click", function (e) {
 			e.preventDefault();
 			e.stopPropagation();
 			desk_assistant.retry_user_bubble($el);
+		})
+		.appendTo($bar);
+	$("<button type='button'>")
+		.addClass("da-icon-btn da-user-edit")
+		.html(desk_assistant.ICONS.edit)
+		.attr("title", __("Edit message"))
+		.attr("aria-label", __("Edit"))
+		.prop("disabled", !!desk_assistant._busy)
+		.on("click", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			desk_assistant.edit_user_bubble($el);
 		})
 		.appendTo($bar);
 	$el.append($bar);
@@ -1457,30 +1529,14 @@ desk_assistant.add_message_actions = function ($el, text, opts) {
 	$el.toggleClass("is-error", is_error);
 	$el.find(".desk-assistant-actions, .desk-assistant-copy, .desk-assistant-retry").remove();
 	const $bar = $('<div class="desk-assistant-actions">');
-	const $copy = $("<button type='button'>")
-		.addClass("desk-assistant-copy btn btn-xs btn-default")
-		.text(__("Copy"))
-		.attr("title", __("Copy"))
-		.on("click", function (e) {
-			e.preventDefault();
-			e.stopPropagation();
-			frappe.utils.copy_to_clipboard(text || "");
-			$copy.text(__("Copied ✓")).addClass("is-copied");
-			clearTimeout($copy.data("da-copy-t"));
-			$copy.data(
-				"da-copy-t",
-				setTimeout(function () {
-					$copy.text(__("Copy")).removeClass("is-copied");
-				}, 1500)
-			);
-		});
-	$bar.append($copy);
+	$bar.append(desk_assistant.make_copy_icon_btn(text || "", "desk-assistant-copy"));
 
 	if (is_error) {
 		const $retry = $("<button type='button'>")
-			.addClass("desk-assistant-retry btn btn-xs btn-primary is-primary-retry")
-			.text("↻ " + __("Retry"))
+			.addClass("da-icon-btn desk-assistant-retry is-primary-retry")
+			.html(desk_assistant.ICONS.retry)
 			.attr("title", __("Retry failed message"))
+			.attr("aria-label", __("Retry"))
 			.prop("disabled", !!desk_assistant._busy)
 			.on("click", function (e) {
 				e.preventDefault();
@@ -2112,7 +2168,7 @@ desk_assistant.apply_panel_payload = function (msg) {
 	desk_assistant.apply_status({
 		provider: msg.active_provider || "",
 		model: msg.active_model || "",
-		has_api_key: msg.has_api_key,
+		has_api_key: msg.active_has_api_key != null ? msg.active_has_api_key : msg.has_api_key,
 	});
 	desk_assistant.fetch_panel_models(true);
 };
@@ -2126,7 +2182,7 @@ desk_assistant.fill_profile_select = function (msg) {
 		$sel.append($("<option>").val("").text(__("Site default")));
 	}
 	profiles.forEach(function (row) {
-		const mark = row.is_active ? " ✓" : "";
+		const mark = row.is_active ? " (" + __("Active") + ")" : "";
 		$sel.append($("<option>").val(row.name).text((row.label || row.model || row.provider) + mark));
 	});
 	$sel.append($("<option>").val("__new__").text(__("New provider…")));
@@ -2198,6 +2254,7 @@ desk_assistant.on_profile_change = function () {
 		freeze_message: __("Switching provider…"),
 		callback: function (r) {
 			desk_assistant.apply_panel_payload(r.message || {});
+			desk_assistant.reload_open_settings_form();
 		},
 	});
 };
@@ -2214,6 +2271,7 @@ desk_assistant.delete_panel_profile = function () {
 		freeze: true,
 		callback: function (r) {
 			desk_assistant.apply_panel_payload(r.message || {});
+			desk_assistant.reload_open_settings_form();
 			frappe.show_alert({ message: __("Removed saved provider."), indicator: "green" });
 		},
 	});
@@ -2330,6 +2388,7 @@ desk_assistant.save_panel_settings = function () {
 		freeze_message: __("Saving…"),
 		callback: function (r) {
 			desk_assistant.apply_panel_payload(r.message || {});
+			desk_assistant.reload_open_settings_form();
 			$("#da-set-key").val("");
 			frappe.show_alert({ message: __("Settings saved."), indicator: "green" });
 		},
@@ -2566,7 +2625,9 @@ desk_assistant.tutorial_slides = function () {
 				"</p>" +
 				'<div class="da-tut-points">' +
 				'<div class="da-tut-point">' +
-				'<span class="da-tut-point-ico">🔒</span>' +
+				'<span class="da-tut-point-ico">' +
+				desk_assistant.ICONS.shield +
+				"</span>" +
 				"<div><strong>" +
 				esc(__("Read-only & permission-safe")) +
 				"</strong><p>" +
@@ -2577,7 +2638,9 @@ desk_assistant.tutorial_slides = function () {
 				) +
 				"</p></div></div>" +
 				'<div class="da-tut-point">' +
-				'<span class="da-tut-point-ico">📊</span>' +
+				'<span class="da-tut-point-ico">' +
+				desk_assistant.ICONS.chart +
+				"</span>" +
 				"<div><strong>" +
 				esc(__("Tables, charts & clickable links")) +
 				"</strong><p>" +
@@ -2588,7 +2651,9 @@ desk_assistant.tutorial_slides = function () {
 				) +
 				"</p></div></div>" +
 				'<div class="da-tut-point">' +
-				'<span class="da-tut-point-ico">⚡</span>' +
+				'<span class="da-tut-point-ico">' +
+				desk_assistant.ICONS.layers +
+				"</span>" +
 				"<div><strong>" +
 				esc(__("Works anywhere in Desk")) +
 				"</strong><p>" +
@@ -2646,7 +2711,7 @@ desk_assistant.tutorial_slides = function () {
 				esc(__("Your own private API keys & saved providers (OpenAI, Claude, Groq…)")) +
 				"</li>" +
 				"<li>" +
-				esc(__("Quick-switch saved models anytime via ⚙ in the sidebar")) +
+				esc(__("Quick-switch saved models anytime via Settings in the sidebar")) +
 				"</li>" +
 				"<li>" +
 				esc(__("Overrides the site default for your account only")) +
@@ -2676,35 +2741,41 @@ desk_assistant.tutorial_slides = function () {
 				"</p>" +
 				'<div class="da-tut-points">' +
 				'<div class="da-tut-point">' +
-				'<span class="da-tut-point-ico">✎</span>' +
+				'<span class="da-tut-point-ico">' +
+				desk_assistant.ICONS.edit +
+				"</span>" +
 				"<div><strong>" +
 				esc(__("Edit & Retry on your messages")) +
 				"</strong><p>" +
 				esc(
 					__(
-						"Hover any message you sent and click Edit to refine your prompt, or Retry to run it again. Editing an older message refreshes everything below it."
+						"Use the icons below any message you sent to Copy, Retry, or Edit your prompt. Editing an older message refreshes everything below it."
 					)
 				) +
 				"</p></div></div>" +
 				'<div class="da-tut-point">' +
-				'<span class="da-tut-point-ico">⚙</span>' +
+				'<span class="da-tut-point-ico">' +
+				desk_assistant.ICONS.settings +
+				"</span>" +
 				"<div><strong>" +
 				esc(__("Switch models from the sidebar")) +
 				"</strong><p>" +
 				esc(
 					__(
-						"Click the gear icon in the sidebar header to add multiple providers, fetch available models, and test your connection without leaving your screen."
+						"Click the Settings icon in the sidebar header to add multiple providers, fetch available models, and test your connection without leaving your screen."
 					)
 				) +
 				"</p></div></div>" +
 				'<div class="da-tut-point">' +
-				'<span class="da-tut-point-ico">?</span>' +
+				'<span class="da-tut-point-ico">' +
+				desk_assistant.ICONS.help +
+				"</span>" +
 				"<div><strong>" +
 				esc(__("Reopen this guide anytime")) +
 				"</strong><p>" +
 				esc(
 					__(
-						"Click the ? button in the sidebar header or Quick Guide on either Settings form whenever you need a refresher."
+						"Click the Help icon in the sidebar header or Quick Guide on either Settings form whenever you need a refresher."
 					)
 				) +
 				"</p></div></div>" +
