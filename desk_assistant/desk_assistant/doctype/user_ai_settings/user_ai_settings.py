@@ -9,6 +9,7 @@ from frappe.utils import cint
 from desk_assistant.permissions import user_is_assistant_manager
 from desk_assistant.utils.passwords import ignore_blank_or_dummy_password
 from desk_assistant.utils.profiles import profile_label
+from desk_assistant.utils.security import validate_base_url
 
 
 class UserAISettings(Document):
@@ -24,11 +25,24 @@ class UserAISettings(Document):
 	def validate(self):
 		if not self.user:
 			self.user = frappe.session.user
-		if not user_is_assistant_manager() and self.user != frappe.session.user:
+		is_manager = user_is_assistant_manager()
+		if not is_manager and self.user != frappe.session.user:
 			frappe.throw(_("You can only manage your own AI settings."))
 		ignore_blank_or_dummy_password(self, "api_key")
+		if (self.base_url or "").strip():
+			self.base_url = validate_base_url(
+				self.base_url,
+				provider=(self.provider or "").strip(),
+				allow_private=is_manager,
+			)
 		for row in self.get("profiles") or []:
 			ignore_blank_or_dummy_password(row, "api_key")
+			if (row.base_url or "").strip():
+				row.base_url = validate_base_url(
+					row.base_url,
+					provider=(row.provider or "").strip(),
+					allow_private=is_manager,
+				)
 			if not (row.profile_name or "").strip():
 				row.profile_name = profile_label(row.provider, row.model)
 		self._sync_active_profile()

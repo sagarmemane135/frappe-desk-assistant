@@ -32,7 +32,7 @@ def post_json(url: str, headers: dict, payload: dict, timeout: int = 60) -> dict
 	return _read_json(req, timeout)
 
 
-def iter_sse(url: str, headers: dict, payload: dict, timeout: int = 120):
+def iter_sse(url: str, headers: dict, payload: dict, timeout: int = 60, retries: int = MAX_RETRIES):
 	"""Yield JSON objects from an SSE POST. Never log headers."""
 	body = json.dumps(payload).encode("utf-8")
 	req = urllib.request.Request(url, data=body, method="POST")
@@ -43,6 +43,12 @@ def iter_sse(url: str, headers: dict, payload: dict, timeout: int = 120):
 	try:
 		resp = urllib.request.urlopen(req, timeout=timeout)
 	except urllib.error.HTTPError as exc:
+		if exc.code == 429 and retries > 0:
+			wait = _retry_after_seconds(exc)
+			_drain(exc)
+			time.sleep(wait)
+			yield from iter_sse(url, headers, payload, timeout=timeout, retries=retries - 1)
+			return
 		err_body = _drain(exc)[:1500]
 		raise ProviderHTTPError(exc.code, _public_http_error(exc.code, err_body)) from None
 	except urllib.error.URLError:
@@ -135,12 +141,14 @@ def _public_http_error(status: int, body: str) -> str:
 		return _("API key was rejected.")
 	if status == 403:
 		return _("The provider refused this request.")
+	hint = _vendor_error_hint(body)
 	if status == 429:
+		if hint:
+			return _("The provider hit a rate limit: {0}").format(hint)
 		return _(
 			"The provider hit a rate limit. Wait about a minute and try again, "
-			"or switch to a lighter model such as gpt-4o-mini."
+			"or switch to a lighter model such as gpt-4o-mini or gemini-2.5-flash."
 		)
-	hint = _vendor_error_hint(body)
 	if hint:
 		return _("Provider error ({0}): {1}").format(status, hint)
 	return _("Provider error ({0}).").format(status)

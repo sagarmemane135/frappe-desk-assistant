@@ -149,7 +149,11 @@ def _anthropic_messages(messages: list[dict]) -> list[dict]:
 				)
 			out.append({"role": "assistant", "content": content or (item.get("content") or "")})
 		elif role == "user":
-			out.append({"role": "user", "content": item.get("content") or ""})
+			text = item.get("content") or ""
+			if out and out[-1].get("role") == "user" and isinstance(out[-1].get("content"), str):
+				out[-1]["content"] = f"{out[-1]['content']}\n\n{text}".strip()
+			else:
+				out.append({"role": "user", "content": text})
 	flush()
 	if not out:
 		raise ProviderError(_("Type a message."))
