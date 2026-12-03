@@ -77,6 +77,8 @@ def get_llm_settings() -> dict:
 		"model": (active or {}).get("model") or doc.model or "",
 		"base_url": (active or {}).get("base_url") or doc.base_url or "",
 		"has_api_key": has_key,
+		"active_has_api_key": bool(status.get("has_api_key")),
+		"active_source": status.get("source") or "none",
 		"active_provider": status.get("provider") or "",
 		"active_model": status.get("model") or "",
 		"profile": (active or {}).get("name") or "",

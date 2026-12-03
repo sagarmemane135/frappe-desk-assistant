@@ -81,6 +81,19 @@ desk_assistant.form.set_models = function (frm, models, provider) {
 	}
 };
 
+desk_assistant.form.flush_model_input = function (frm) {
+	const map = frm._da_fields;
+	const field = map && map.model && frm.fields_dict && frm.fields_dict[map.model];
+	if (!field || !field.$input) {
+		return;
+	}
+	const typed = (field.$input.val() || "").trim();
+	const current = (frm.doc[map.model] || "").trim();
+	if (typed !== current) {
+		frm.doc[map.model] = typed;
+	}
+};
+
 desk_assistant.form.is_dummy_key = function (val) {
 	if (!val) {
 		return true;

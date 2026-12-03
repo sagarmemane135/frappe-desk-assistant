@@ -28,21 +28,27 @@ class UserAISettings(Document):
 		is_manager = user_is_assistant_manager()
 		if not is_manager and self.user != frappe.session.user:
 			frappe.throw(_("You can only manage your own AI settings."))
+		self.provider = (self.provider or "").strip()
+		self.model = (self.model or "").strip()
+		self.base_url = (self.base_url or "").strip()
 		ignore_blank_or_dummy_password(self, "api_key")
-		if (self.base_url or "").strip():
+		if self.base_url:
 			self.base_url = validate_base_url(
 				self.base_url,
-				provider=(self.provider or "").strip(),
+				provider=self.provider,
 				allow_private=is_manager,
 			)
 		before = self.get_doc_before_save() if not self.is_new() else None
 		prev_rows = {r.name: r for r in (before.get("profiles") or []) if r.name} if before else {}
 		for row in self.get("profiles") or []:
+			row.provider = (row.provider or "").strip()
+			row.model = (row.model or "").strip()
+			row.base_url = (row.base_url or "").strip()
 			ignore_blank_or_dummy_password(row, "api_key")
-			if (row.base_url or "").strip():
+			if row.base_url:
 				row.base_url = validate_base_url(
 					row.base_url,
-					provider=(row.provider or "").strip(),
+					provider=row.provider,
 					allow_private=is_manager,
 				)
 			prev_row = prev_rows.get(row.name) if row.name else None
@@ -70,9 +76,15 @@ class UserAISettings(Document):
 			self.model = ""
 			self.base_url = ""
 			return
+		prev_rows = {r.name: r for r in (before.get("profiles") or []) if r.name} if before else {}
 		active = [row for row in rows if cint(row.is_active)]
 		if len(active) > 1:
-			keep = active[-1]
+			newly_active = [
+				row
+				for row in active
+				if not (row.name and prev_rows.get(row.name) and cint(prev_rows[row.name].is_active))
+			]
+			keep = newly_active[-1] if newly_active else active[-1]
 			for row in rows:
 				row.is_active = 1 if row is keep else 0
 			active = [keep]

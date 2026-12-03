@@ -191,11 +191,32 @@ class TestAccess(FrappeTestCase):
 		self.assertEqual(row.model, "gpt-4.1-mini")
 		self.assertEqual(row.profile_name, "openai · gpt-4.1-mini")
 
-		# 3. Selecting "Site default" (provider="") deactivates personal profiles cleanly
+		# 3. Ticking an earlier profile row Active while another is still ticked must switch to the newly ticked row
+		second = save_llm_settings(
+			provider="groq",
+			model="llama-3.3-70b-versatile",
+			base_url="https://api.groq.com/openai/v1",
+			as_new=1,
+		)
+		second_name = second["profile"]
+		self.assertNotEqual(second_name, profile_name)
+		doc = frappe.get_doc("User AI Settings", "Administrator")
+		for r in doc.profiles:
+			if r.name == profile_name:
+				r.is_active = 1
+		doc.save()
+		doc.reload()
+		self.assertEqual(doc.provider, "openai")
+		self.assertEqual(doc.model, "gpt-4.1-mini")
+		active_names = [r.name for r in doc.profiles if cint(r.is_active)]
+		self.assertEqual(active_names, [profile_name])
+
+		# 4. Selecting "Site default" (provider="") deactivates personal profiles cleanly
 		reverted = save_llm_settings(provider="", model="", base_url="")
 		self.assertEqual(reverted["provider"], "")
 		self.assertEqual(reverted["profile"], "")
 		self.assertFalse(any(r["is_active"] for r in reverted["profiles"]))
+		self.assertIn("active_has_api_key", reverted)
 
 		# Cleanup
 		after_names = {row["name"] for row in (get_llm_settings().get("profiles") or [])}

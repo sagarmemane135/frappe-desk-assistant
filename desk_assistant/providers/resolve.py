@@ -113,22 +113,24 @@ def public_llm_status(user: str | None = None) -> dict:
 	try:
 		cfg = resolve_llm_config(user=user, require_key=False)
 	except ProviderError:
-		return {"provider": "", "model": "", "has_api_key": False}
+		return {"provider": "", "model": "", "has_api_key": False, "source": "none"}
 	return {
 		"provider": cfg.provider,
 		"model": cfg.model,
 		"has_api_key": bool(cfg.api_key),
+		"source": cfg.source,
 	}
 
 
 def _site_defaults() -> dict:
 	if not frappe.db.exists("DocType", "AI Assistant Settings"):
 		return {}
+	singles = frappe.db.get_singles_dict("AI Assistant Settings") or {}
 	return {
-		"provider": frappe.db.get_single_value("AI Assistant Settings", "default_provider") or "",
-		"model": frappe.db.get_single_value("AI Assistant Settings", "default_model") or "",
-		"base_url": frappe.db.get_single_value("AI Assistant Settings", "default_base_url") or "",
-		"max_tokens": frappe.db.get_single_value("AI Assistant Settings", "max_tokens") or 4096,
+		"provider": (singles.get("default_provider") or "").strip(),
+		"model": (singles.get("default_model") or "").strip(),
+		"base_url": (singles.get("default_base_url") or "").strip(),
+		"max_tokens": singles.get("max_tokens") or 4096,
 	}
 
 
