@@ -1607,7 +1607,23 @@ desk_assistant.end_busy = function () {
 desk_assistant.stop = function () {
 	desk_assistant.flush_typewriter();
 	if (desk_assistant._abort) {
-		desk_assistant._abort.abort();
+		const ctrl = desk_assistant._abort;
+		desk_assistant._abort = null;
+		ctrl.abort();
+		return;
+	}
+	if (desk_assistant._pending_finish) {
+		desk_assistant.finish_typed();
+		return;
+	}
+	if (desk_assistant._$stream) {
+		const partial = (desk_assistant._stream_text || "").trim();
+		desk_assistant.finish_stream_bubble(partial || __("Stopped."), {
+			is_error: !partial,
+		});
+	}
+	if (desk_assistant._busy) {
+		desk_assistant.end_busy();
 	}
 };
 
@@ -1671,7 +1687,16 @@ desk_assistant.pump_type = function () {
 		desk_assistant._type_timer = null;
 		const q = desk_assistant._type_queue || "";
 		if (!q) {
-			desk_assistant.finish_typed();
+			if (desk_assistant._pending_finish) {
+				desk_assistant.finish_typed();
+			} else if (!desk_assistant._abort && desk_assistant._$stream) {
+				const partial = (desk_assistant._stream_text || "").trim();
+				desk_assistant.finish_stream_bubble(
+					partial || __("Connection closed before the reply finished."),
+					{ is_error: !partial }
+				);
+				desk_assistant.end_busy();
+			}
 			return;
 		}
 		const n = desk_assistant.type_slice_len(q);
@@ -1940,7 +1965,15 @@ desk_assistant.send_stream = function (text, opts) {
 				return;
 			}
 			if (desk_assistant._type_queue || desk_assistant._pending_finish) {
+				desk_assistant.pump_type();
 				return;
+			}
+			if (desk_assistant._$stream) {
+				const partial = (desk_assistant._stream_text || "").trim();
+				desk_assistant.finish_stream_bubble(
+					partial || __("Connection closed before the reply finished."),
+					{ prompt: text, is_error: !partial }
+				);
 			}
 			desk_assistant.end_busy();
 		});
