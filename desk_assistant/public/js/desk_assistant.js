@@ -1180,9 +1180,65 @@ desk_assistant.mount_charts = function ($root, force) {
 	desk_assistant.schedule_scroll();
 };
 
-desk_assistant.add_copy_button = function ($el, text) {
-	$el.find(".desk-assistant-copy").remove();
-	const $btn = $("<button type='button'>")
+desk_assistant.is_error_reply = function (text) {
+	const s = String(text || "").trim().toLowerCase();
+	if (!s) {
+		return false;
+	}
+	return (
+		s === "(stopped)" ||
+		s === "stopped." ||
+		s.indexOf("rate limit") !== -1 ||
+		s.indexOf("could not complete this reply") !== -1 ||
+		s.indexOf("could not send.") !== -1 ||
+		s.indexOf("could not reach the provider") !== -1 ||
+		s.indexOf("provider error") !== -1 ||
+		s.indexOf("provider timed out") !== -1 ||
+		s.indexOf("api key was rejected") !== -1
+	);
+};
+
+desk_assistant.prompt_for_bubble = function ($el) {
+	if (!$el || !$el.length) {
+		return "";
+	}
+	const explicit = ($el.attr("data-prompt") || "").trim();
+	if (explicit) {
+		return explicit;
+	}
+	const $prev = $el.prevAll(".desk-assistant-bubble.user").first();
+	return $prev.length ? ($prev.text() || "").trim() : "";
+};
+
+desk_assistant.retry_bubble = function ($el) {
+	if (desk_assistant._busy || !$el || !$el.length) {
+		return;
+	}
+	const prompt = desk_assistant.prompt_for_bubble($el);
+	if (!prompt) {
+		return;
+	}
+	const $last = $("#desk-assistant-messages .desk-assistant-bubble.assistant").last();
+	const is_last = $last.length && $last[0] === $el[0];
+	if (is_last) {
+		$el.remove();
+	} else {
+		desk_assistant.append_bubble("user", prompt);
+	}
+	const opts = { retry: !!is_last };
+	if (window.fetch) {
+		desk_assistant.send_stream(prompt, opts);
+	} else {
+		desk_assistant.send_full(prompt, opts);
+	}
+};
+
+desk_assistant.add_message_actions = function ($el, text, opts) {
+	const is_error = !!(opts && opts.is_error) || desk_assistant.is_error_reply(text);
+	$el.toggleClass("is-error", is_error);
+	$el.find(".desk-assistant-actions, .desk-assistant-copy, .desk-assistant-retry").remove();
+	const $bar = $('<div class="desk-assistant-actions">');
+	const $copy = $("<button type='button'>")
 		.addClass("desk-assistant-copy btn btn-xs btn-default")
 		.text(__("Copy"))
 		.attr("title", __("Copy"))
@@ -1190,31 +1246,53 @@ desk_assistant.add_copy_button = function ($el, text) {
 			e.preventDefault();
 			e.stopPropagation();
 			frappe.utils.copy_to_clipboard(text || "");
-			$btn.text(__("Copied ✓")).addClass("is-copied");
-			clearTimeout($btn.data("da-copy-t"));
-			$btn.data(
+			$copy.text(__("Copied ✓")).addClass("is-copied");
+			clearTimeout($copy.data("da-copy-t"));
+			$copy.data(
 				"da-copy-t",
 				setTimeout(function () {
-					$btn.text(__("Copy")).removeClass("is-copied");
+					$copy.text(__("Copy")).removeClass("is-copied");
 				}, 1500)
 			);
 		});
-	$el.append($btn);
+	$bar.append($copy);
+
+	const $retry = $("<button type='button'>")
+		.addClass(
+			"desk-assistant-retry btn btn-xs " + (is_error ? "btn-primary is-primary-retry" : "btn-default")
+		)
+		.text("↻ " + __("Retry"))
+		.attr("title", __("Regenerate response"))
+		.prop("disabled", !!desk_assistant._busy)
+		.on("click", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			desk_assistant.retry_bubble($el);
+		});
+	$bar.append($retry);
+	$el.append($bar);
 };
 
-desk_assistant.paint_assistant = function ($el, text) {
+desk_assistant.add_copy_button = function ($el, text, opts) {
+	desk_assistant.add_message_actions($el, text, opts);
+};
+
+desk_assistant.paint_assistant = function ($el, text, opts) {
 	const body = text || "";
+	if (opts && opts.prompt) {
+		$el.attr("data-prompt", opts.prompt);
+	}
 	$el.html(desk_assistant.format_reply(body));
-	desk_assistant.add_copy_button($el, body);
+	desk_assistant.add_message_actions($el, body, opts);
 	desk_assistant.schedule_charts();
 };
 
-desk_assistant.append_bubble = function (role, text) {
+desk_assistant.append_bubble = function (role, text, opts) {
 	desk_assistant.clear_empty();
 	const $el = $("<div>").addClass("desk-assistant-bubble " + role);
 	$el.appendTo("#desk-assistant-messages");
 	if (role === "assistant") {
-		desk_assistant.paint_assistant($el, text || "");
+		desk_assistant.paint_assistant($el, text || "", opts);
 	} else {
 		$el.text(text || "");
 	}
@@ -1241,6 +1319,7 @@ desk_assistant.schedule_scroll = function () {
 desk_assistant.set_busy = function (busy) {
 	desk_assistant._busy = !!busy;
 	$(".da-send").prop("disabled", !!busy);
+	$(".desk-assistant-retry").prop("disabled", !!busy);
 	$(".da-stop").prop("hidden", !busy);
 	$("#desk-assistant-input").prop("disabled", !!busy);
 };
@@ -1357,11 +1436,14 @@ desk_assistant.finish_typed = function () {
 	desk_assistant.end_busy();
 };
 
-desk_assistant.begin_stream_bubble = function () {
+desk_assistant.begin_stream_bubble = function (prompt) {
 	desk_assistant.reset_typewriter();
 	desk_assistant.clear_empty();
 	desk_assistant._stream_text = "";
 	const $el = $("<div>").addClass("desk-assistant-bubble assistant is-streaming");
+	if (prompt) {
+		$el.attr("data-prompt", prompt);
+	}
 	$el.append($("<div>").addClass("desk-assistant-status").hide());
 	$el.append($("<div>").addClass("desk-assistant-stream-body"));
 	$el.appendTo("#desk-assistant-messages");
@@ -1369,13 +1451,13 @@ desk_assistant.begin_stream_bubble = function () {
 	return $el;
 };
 
-desk_assistant.finish_stream_bubble = function (text) {
+desk_assistant.finish_stream_bubble = function (text, opts) {
 	desk_assistant.reset_typewriter();
 	const $el = desk_assistant._$stream;
 	desk_assistant._$stream = null;
 	if (!$el || !$el.length) {
 		if (text) {
-			desk_assistant.append_bubble("assistant", text);
+			desk_assistant.append_bubble("assistant", text, opts);
 		}
 		return;
 	}
@@ -1383,7 +1465,7 @@ desk_assistant.finish_stream_bubble = function (text) {
 	$el.find(".desk-assistant-status").remove();
 	const body = text != null ? text : desk_assistant._stream_text || "";
 	$el.find(".desk-assistant-stream-body").html(desk_assistant.format_reply(body));
-	desk_assistant.add_copy_button($el, body);
+	desk_assistant.add_message_actions($el, body, opts);
 	desk_assistant.schedule_charts(true);
 	desk_assistant.schedule_scroll();
 };
@@ -1431,7 +1513,8 @@ desk_assistant.apply_stream_event = function (event) {
 	if (event.type === "error") {
 		desk_assistant.reset_typewriter();
 		desk_assistant.finish_stream_bubble(
-			event.message || __("Could not send. Check your key in User AI Settings.")
+			event.message || __("Could not send. Check your key in User AI Settings."),
+			{ is_error: true }
 		);
 	}
 };
@@ -1454,7 +1537,8 @@ desk_assistant.send = function () {
 	}
 };
 
-desk_assistant.send_full = function (text) {
+desk_assistant.send_full = function (text, opts) {
+	const retry = !!(opts && opts.retry);
 	desk_assistant.set_busy(true);
 	frappe.call({
 		method: "desk_assistant.api.chat.send",
@@ -1462,6 +1546,7 @@ desk_assistant.send_full = function (text) {
 			message: text,
 			session: desk_assistant.session || "",
 			context: JSON.stringify(desk_assistant.get_context()),
+			retry: retry ? 1 : 0,
 		},
 		callback: function (r) {
 			const msg = (r.message && r.message.message) || __("No reply from the model.");
@@ -1469,7 +1554,7 @@ desk_assistant.send_full = function (text) {
 				desk_assistant.session = r.message.session;
 			}
 			desk_assistant.merge_citations(r.message && r.message.citations);
-			desk_assistant.append_bubble("assistant", msg);
+			desk_assistant.append_bubble("assistant", msg, { prompt: text });
 			if (r.message && (r.message.provider || r.message.model)) {
 				frappe.boot.desk_assistant = Object.assign({}, desk_assistant.boot(), {
 					provider: r.message.provider || desk_assistant.boot().provider,
@@ -1482,15 +1567,19 @@ desk_assistant.send_full = function (text) {
 			$("#desk-assistant-input").trigger("focus");
 		},
 		error: function (r) {
-			desk_assistant.append_bubble("assistant", desk_assistant.error_text(r));
+			desk_assistant.append_bubble("assistant", desk_assistant.error_text(r), {
+				prompt: text,
+				is_error: true,
+			});
 			desk_assistant.set_busy(false);
 		},
 	});
 };
 
-desk_assistant.send_stream = function (text) {
+desk_assistant.send_stream = function (text, opts) {
+	const retry = !!(opts && opts.retry);
 	desk_assistant.set_busy(true);
-	desk_assistant.begin_stream_bubble();
+	desk_assistant.begin_stream_bubble(text);
 	const controller = new AbortController();
 	desk_assistant._abort = controller;
 	let fallback = false;
@@ -1498,6 +1587,9 @@ desk_assistant.send_stream = function (text) {
 	body.set("message", text);
 	body.set("session", desk_assistant.session || "");
 	body.set("context", JSON.stringify(desk_assistant.get_context()));
+	if (retry) {
+		body.set("retry", "1");
+	}
 	fetch("/api/method/desk_assistant.api.chat.stream", {
 		method: "POST",
 		credentials: "same-origin",
@@ -1531,21 +1623,24 @@ desk_assistant.send_stream = function (text) {
 		.catch(function (err) {
 			if (err && err.name === "AbortError") {
 				desk_assistant.flush_typewriter();
-				desk_assistant.finish_stream_bubble(desk_assistant._stream_text || __("Stopped."));
+				desk_assistant.finish_stream_bubble(desk_assistant._stream_text || __("Stopped."), {
+					prompt: text,
+					is_error: !desk_assistant._stream_text,
+				});
 				return;
 			}
 			if (err && err._fallback) {
 				fallback = true;
-				desk_assistant.send_full(text);
+				desk_assistant.send_full(text, { retry: retry });
 				return;
 			}
 			const msg =
 				(err && err.message) || __("Could not send. Check your key in User AI Settings.");
 			desk_assistant.reset_typewriter();
 			if (desk_assistant._$stream) {
-				desk_assistant.finish_stream_bubble(msg);
+				desk_assistant.finish_stream_bubble(msg, { prompt: text, is_error: true });
 			} else {
-				desk_assistant.append_bubble("assistant", msg);
+				desk_assistant.append_bubble("assistant", msg, { prompt: text, is_error: true });
 			}
 		})
 		.finally(function () {
