@@ -194,27 +194,33 @@ def stream(
 		except GeneratorExit:
 			if not turn_finished:
 				partial = "".join(accumulated_text).strip() or _("(Stopped)")
-				append_assistant_reply(
-					session_name,
-					partial,
-					provider=getattr(config, "provider", ""),
-					model=getattr(config, "model", ""),
-					tool_rows=logged_tools,
-					is_interrupted=True,
-				)
+				try:
+					append_assistant_reply(
+						session_name,
+						partial,
+						provider=getattr(config, "provider", ""),
+						model=getattr(config, "model", ""),
+						tool_rows=logged_tools,
+						is_interrupted=True,
+					)
+				except Exception:
+					frappe.log_error(title="Desk Assistant stream save")
 			raise
 		except ProviderError as exc:
 			err_msg = str(exc)[:240]
 			if not turn_finished:
 				partial = "".join(accumulated_text).strip() or err_msg
-				append_assistant_reply(
-					session_name,
-					partial,
-					provider=getattr(config, "provider", ""),
-					model=getattr(config, "model", ""),
-					tool_rows=logged_tools,
-					is_interrupted=True,
-				)
+				try:
+					append_assistant_reply(
+						session_name,
+						partial,
+						provider=getattr(config, "provider", ""),
+						model=getattr(config, "model", ""),
+						tool_rows=logged_tools,
+						is_interrupted=True,
+					)
+				except Exception:
+					frappe.log_error(title="Desk Assistant stream save")
 			yield _ndjson({"type": "error", "message": err_msg})
 		except Exception as exc:
 			frappe.log_error(title="Desk Assistant stream")
@@ -222,14 +228,17 @@ def stream(
 			err_msg = _("Could not complete this reply.") + (f" {hint}" if hint else "")
 			if not turn_finished:
 				partial = "".join(accumulated_text).strip() or err_msg
-				append_assistant_reply(
-					session_name,
-					partial,
-					provider=getattr(config, "provider", ""),
-					model=getattr(config, "model", ""),
-					tool_rows=logged_tools,
-					is_interrupted=True,
-				)
+				try:
+					append_assistant_reply(
+						session_name,
+						partial,
+						provider=getattr(config, "provider", ""),
+						model=getattr(config, "model", ""),
+						tool_rows=logged_tools,
+						is_interrupted=True,
+					)
+				except Exception:
+					frappe.log_error(title="Desk Assistant stream save")
 			yield _ndjson({"type": "error", "message": err_msg})
 		finally:
 			_release_stream_lock()
