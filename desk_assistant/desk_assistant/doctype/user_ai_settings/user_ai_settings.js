@@ -58,6 +58,12 @@ frappe.ui.form.on("User AI Settings", {
 			desk_assistant.form.fetch_models(frm, false);
 		}
 	},
+	before_save(frm) {
+		if (desk_assistant && desk_assistant.form && desk_assistant.form.flush_model_input) {
+			desk_assistant.form.flush_model_input(frm);
+		}
+		desk_assistant_sync_top_to_active_row(frm);
+	},
 	after_save(frm) {
 		if (window.desk_assistant && frm.doc.user === frappe.session.user) {
 			if (desk_assistant.sync_live_status) {
@@ -80,6 +86,14 @@ frappe.ui.form.on("User AI Settings", {
 			desk_assistant.form.apply_defaults(frm, true);
 			desk_assistant.form.fetch_models(frm, false);
 		}
+		if (!frm._da_syncing_row) {
+			desk_assistant_sync_top_to_active_row(frm);
+		}
+	},
+	model(frm) {
+		if (!frm._da_syncing_row) {
+			desk_assistant_sync_top_to_active_row(frm);
+		}
 	},
 	api_key(frm) {
 		if (desk_assistant && desk_assistant.form) {
@@ -91,8 +105,82 @@ frappe.ui.form.on("User AI Settings", {
 		if (desk_assistant && desk_assistant.form && refetch.includes(frm.doc.provider)) {
 			desk_assistant.form.fetch_models(frm, true);
 		}
+		if (!frm._da_syncing_row) {
+			desk_assistant_sync_top_to_active_row(frm);
+		}
 	},
 });
+
+frappe.ui.form.on("User AI Model Profile", {
+	is_active(frm, cdt, cdn) {
+		const row = locals[cdt] && locals[cdt][cdn];
+		if (!row || !row.is_active) {
+			return;
+		}
+		(frm.doc.profiles || []).forEach((item) => {
+			if (item.name !== row.name && item.is_active) {
+				frappe.model.set_value(item.doctype, item.name, "is_active", 0);
+			}
+		});
+		desk_assistant_sync_row_to_top(frm, row);
+	},
+	provider(frm, cdt, cdn) {
+		const row = locals[cdt] && locals[cdt][cdn];
+		if (row && row.is_active) {
+			desk_assistant_sync_row_to_top(frm, row);
+		}
+	},
+	model(frm, cdt, cdn) {
+		const row = locals[cdt] && locals[cdt][cdn];
+		if (row && row.is_active) {
+			desk_assistant_sync_row_to_top(frm, row);
+		}
+	},
+	base_url(frm, cdt, cdn) {
+		const row = locals[cdt] && locals[cdt][cdn];
+		if (row && row.is_active) {
+			desk_assistant_sync_row_to_top(frm, row);
+		}
+	},
+});
+
+function desk_assistant_sync_row_to_top(frm, row) {
+	if (!frm || !row) {
+		return;
+	}
+	frm._da_last_provider = row.provider || "";
+	frm.doc.provider = row.provider || "";
+	frm.doc.model = row.model || "";
+	frm.doc.base_url = row.base_url || "";
+	frm.refresh_fields(["provider", "model", "base_url"]);
+	frm.dirty();
+}
+
+function desk_assistant_sync_top_to_active_row(frm) {
+	const rows = (frm && frm.doc && frm.doc.profiles) || [];
+	if (!rows.length) {
+		return;
+	}
+	const active = rows.find((item) => item.is_active);
+	if (!active) {
+		return;
+	}
+	const provider = (frm.doc.provider || "").trim();
+	const model = (frm.doc.model || "").trim();
+	const base_url = (frm.doc.base_url || "").trim();
+	if (!provider) {
+		return;
+	}
+	const prev_auto = [active.provider, active.model].filter(Boolean).join(" · ");
+	const next_auto = [provider, model].filter(Boolean).join(" · ") || "Profile";
+	active.provider = provider;
+	active.model = model;
+	active.base_url = base_url;
+	if (!active.profile_name || active.profile_name === prev_auto) {
+		active.profile_name = next_auto;
+	}
+	frm.refresh_field("profiles");
+}
 
 function desk_assistant_open_existing(frm) {
 	const user = frm.doc.user || frappe.session.user;

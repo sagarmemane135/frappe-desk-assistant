@@ -23,9 +23,34 @@ frappe.ui.form.on("AI Assistant Settings", {
 			desk_assistant.maybe_show_tutorial(true);
 		}
 	},
+	before_save(frm) {
+		if (desk_assistant && desk_assistant.form && desk_assistant.form.flush_model_input) {
+			desk_assistant.form.flush_model_input(frm);
+		}
+	},
 	after_save(frm) {
 		if (window.desk_assistant && desk_assistant.sync_live_status) {
-			desk_assistant.sync_live_status(!!frm.doc.enabled);
+			desk_assistant.sync_live_status(!!frm.doc.enabled, function (status) {
+				if (!status || !status.enabled) {
+					return;
+				}
+				const site_model = (frm.doc.default_model || "").trim();
+				const site_provider = (frm.doc.default_provider || "").trim();
+				if (
+					status.source === "user" &&
+					((site_model && status.model !== site_model) ||
+						(site_provider && status.provider !== site_provider))
+				) {
+					const active_label = [status.provider, status.model].filter(Boolean).join(" · ");
+					frappe.show_alert({
+						message: __(
+							"Site default saved. Your chat currently uses your personal User AI Settings ({0}). Switch to Site default in User AI Settings to use this model.",
+							[active_label]
+						),
+						indicator: "blue",
+					});
+				}
+			});
 		}
 	},
 	fetch_models(frm) {
