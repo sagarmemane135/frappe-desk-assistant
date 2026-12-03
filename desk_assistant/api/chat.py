@@ -5,6 +5,7 @@ import json
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from werkzeug.wrappers import Response
 
 from desk_assistant.utils.agent import iter_agent, run_agent
@@ -18,7 +19,9 @@ from desk_assistant.permissions import (
 from desk_assistant.providers import complete_chat, public_llm_status, resolve_llm_config
 from desk_assistant.providers.base import ProviderError
 from desk_assistant.utils.sessions import (
+	append_assistant_reply,
 	append_turn,
+	append_user_message,
 	ensure_session,
 	history_for_model,
 	latest_open_session,
@@ -56,7 +59,8 @@ def get_status() -> dict:
 	return status
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=30, seconds=60, methods=["POST"])
 def send(message: str | None = None, session: str | None = None, context: str | None = None) -> dict:
 	assert_can_use_assistant()
 	text = (message or "").strip()
@@ -92,19 +96,34 @@ def send(message: str | None = None, session: str | None = None, context: str | 
 
 
 @frappe.whitelist(methods=["POST"])
+@rate_limit(limit=30, seconds=60, methods=["POST"])
 def stream(message: str | None = None, session: str | None = None, context: str | None = None):
 	"""NDJSON token stream. Tool rounds emit status; the final answer emits delta lines."""
 	assert_can_use_assistant()
 	text = (message or "").strip()
 	if not text:
 		frappe.throw(_("Type a message."))
-	session_name = ensure_session(session)
-	history = history_for_model(session_name)
-	language = resolve_reply_language(text, history)
-	model_text = with_user_lock(text, language)
+	if not _acquire_stream_lock():
+		frappe.throw(
+			_("Another assistant reply is already in progress. Wait for it to finish or click Stop."),
+			frappe.TooManyRequestsError,
+		)
+	try:
+		session_name = ensure_session(session)
+		history = history_for_model(session_name)
+		language = resolve_reply_language(text, history)
+		model_text = with_user_lock(text, language)
+		append_user_message(session_name, text)
+	except Exception:
+		_release_stream_lock()
+		raise
 
 	def generate():
 		yield _ndjson({"type": "session", "session": session_name})
+		turn_finished = False
+		accumulated_text = []
+		logged_tools = []
+		config = None
 		try:
 			config = resolve_llm_config(require_key=True)
 			for event in iter_agent(
@@ -116,18 +135,23 @@ def stream(message: str | None = None, session: str | None = None, context: str 
 				session=session_name,
 				stream=True,
 			):
-				if event.get("type") == "done":
+				etype = event.get("type")
+				if etype == "tool_logged":
+					logged_tools.append(event["row"])
+					continue
+				elif etype == "delta":
+					accumulated_text.append(event.get("text") or "")
+					yield _ndjson(event)
+				elif etype == "done":
 					reply = event["result"]
-					append_turn(
+					append_assistant_reply(
 						session_name,
-						text,
 						reply["text"],
-						provider=reply["provider"],
-						model=reply["model"],
-						tool_rows=reply.get("tool_rows"),
+						provider=reply.get("provider") or getattr(config, "provider", ""),
+						model=reply.get("model") or getattr(config, "model", ""),
+						tool_rows=reply.get("tool_rows") or logged_tools,
 					)
-					if not frappe.flags.in_test:
-						frappe.db.commit()
+					turn_finished = True
 					yield _ndjson(
 						{
 							"type": "done",
@@ -135,22 +159,53 @@ def stream(message: str | None = None, session: str | None = None, context: str 
 							"provider": reply["provider"],
 							"model": reply["model"],
 							"message": reply["text"],
-							"citations": from_tool_rows(reply.get("tool_rows")),
+							"citations": from_tool_rows(reply.get("tool_rows") or logged_tools),
 						}
 					)
 				else:
 					yield _ndjson(event)
+		except GeneratorExit:
+			if not turn_finished:
+				partial = "".join(accumulated_text).strip() or _("(Stopped)")
+				append_assistant_reply(
+					session_name,
+					partial,
+					provider=getattr(config, "provider", ""),
+					model=getattr(config, "model", ""),
+					tool_rows=logged_tools,
+					is_interrupted=True,
+				)
+			raise
 		except ProviderError as exc:
-			yield _ndjson({"type": "error", "message": str(exc)[:240]})
+			err_msg = str(exc)[:240]
+			if not turn_finished:
+				partial = "".join(accumulated_text).strip() or err_msg
+				append_assistant_reply(
+					session_name,
+					partial,
+					provider=getattr(config, "provider", ""),
+					model=getattr(config, "model", ""),
+					tool_rows=logged_tools,
+					is_interrupted=True,
+				)
+			yield _ndjson({"type": "error", "message": err_msg})
 		except Exception as exc:
 			frappe.log_error(title="Desk Assistant stream")
 			hint = str(exc).strip().split("\n")[0][:160]
-			yield _ndjson(
-				{
-					"type": "error",
-					"message": _("Could not complete this reply.") + (f" {hint}" if hint else ""),
-				}
-			)
+			err_msg = _("Could not complete this reply.") + (f" {hint}" if hint else "")
+			if not turn_finished:
+				partial = "".join(accumulated_text).strip() or err_msg
+				append_assistant_reply(
+					session_name,
+					partial,
+					provider=getattr(config, "provider", ""),
+					model=getattr(config, "model", ""),
+					tool_rows=logged_tools,
+					is_interrupted=True,
+				)
+			yield _ndjson({"type": "error", "message": err_msg})
+		finally:
+			_release_stream_lock()
 
 	response = Response(
 		generate(),
@@ -166,6 +221,31 @@ def stream(message: str | None = None, session: str | None = None, context: str 
 	return response
 
 
+STREAM_LOCK_TTL = 180
+
+
+def _stream_lock_key() -> str:
+	return frappe.cache.make_key(f"desk_assistant:stream_lock:{frappe.session.user}")
+
+
+def _acquire_stream_lock() -> bool:
+	if getattr(frappe.flags, "in_test", False):
+		return True
+	try:
+		return bool(frappe.cache.set(_stream_lock_key(), "1", nx=True, ex=STREAM_LOCK_TTL))
+	except Exception:
+		return True
+
+
+def _release_stream_lock() -> None:
+	if getattr(frappe.flags, "in_test", False):
+		return
+	try:
+		frappe.cache.delete(_stream_lock_key())
+	except Exception:
+		pass
+
+
 def _ndjson(payload: dict) -> bytes:
 	return (json.dumps(payload, default=str) + "\n").encode("utf-8")
 
@@ -177,6 +257,19 @@ def get_open_session() -> dict:
 
 
 @frappe.whitelist()
+def get_session_messages(
+	session: str | None = None,
+	before_idx: int | str | None = None,
+	limit: int | str | None = None,
+) -> dict:
+	assert_can_use_assistant()
+	name = (session or "").strip()
+	if not name:
+		frappe.throw(_("Pick a chat session."))
+	return public_session(name, limit=int(limit or 80), before_idx=int(before_idx) if before_idx else None)
+
+
+@frappe.whitelist(methods=["POST"])
 def resume_session(session: str | None = None) -> dict:
 	assert_can_use_assistant()
 	name = (session or "").strip()
@@ -185,14 +278,15 @@ def resume_session(session: str | None = None) -> dict:
 	return public_session(ensure_session(name))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def new_session() -> dict:
 	assert_can_use_assistant()
 	close_open_sessions()
 	return public_session(ensure_session(None))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=15, seconds=60, methods=["POST"])
 def test_connection(settings_user: str | None = None, profile: str | None = None) -> dict:
 	assert_can_use_assistant()
 	target = _settings_user(settings_user)

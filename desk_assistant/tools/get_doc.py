@@ -28,6 +28,7 @@ def run(args: dict) -> dict:
 	except frappe.PermissionError:
 		frappe.clear_messages()
 		return {"error": "permission_denied", "doctype": doctype, "name": name}
+	doc.apply_fieldlevel_read_permissions()
 	data = strip_secrets(doc.as_dict())
 	data["desk_path"] = desk_path(doctype, name)
 	return {"doctype": doctype, "name": name, "doc": data}

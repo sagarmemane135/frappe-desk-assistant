@@ -108,19 +108,20 @@ def iter_agent(
 					token_in=result.token_in,
 					token_out=result.token_out,
 				)
-			logged.append(
-				{
-					"tool_name": call.get("name") or "",
-					"content": json.dumps(payload, default=str)[:4000],
-					"tool_payload": json.dumps(payload, default=str)[:4000],
-				}
-			)
+			payload_json = json.dumps(payload, default=str)
+			tool_row = {
+				"tool_name": call.get("name") or "",
+				"tool_payload": payload_json[:4000],
+			}
+			logged.append(tool_row)
+			if stream:
+				yield {"type": "tool_logged", "row": tool_row}
 			messages.append(
 				{
 					"role": "tool",
 					"tool_call_id": call.get("id") or "",
 					"name": call.get("name") or "",
-					"content": json.dumps(payload, default=str),
+					"content": payload_json,
 				}
 			)
 
@@ -150,6 +151,10 @@ def _clean_history(history) -> list[dict]:
 		if role not in ("user", "assistant"):
 			continue
 		content = str(item.get("content") or "").strip()[:8000]
-		if content:
+		if not content:
+			continue
+		if out and out[-1]["role"] == role == "user":
+			out[-1]["content"] = f"{out[-1]['content']}\n\n{content}"[:8000]
+		else:
 			out.append({"role": role, "content": content})
 	return out[-20:]

@@ -44,4 +44,11 @@ doctype_js = {
 	"AI Assistant Settings": "public/js/provider_form.js",
 }
 
+scheduler_events = {
+	"daily": [
+		"desk_assistant.utils.audit.clean_audit_logs",
+		"desk_assistant.utils.sessions.clean_old_sessions",
+	],
+}
+
 export_python_type_annotations = True

@@ -38,10 +38,12 @@ def is_desk_href(path: str) -> bool:
 def max_rows() -> int:
 	if not frappe.db.exists("DocType", "AI Assistant Settings"):
 		return 50
-	return max(1, min(200, int(frappe.db.get_single_value("AI Assistant Settings", "max_rows") or 50)))
+	val = frappe.get_cached_value("AI Assistant Settings", "AI Assistant Settings", "max_rows")
+	return max(1, min(200, int(val or 50)))
 
 
 def max_tool_rounds() -> int:
 	if not frappe.db.exists("DocType", "AI Assistant Settings"):
 		return 8
-	return max(1, min(16, int(frappe.db.get_single_value("AI Assistant Settings", "max_tool_rounds") or 8)))
+	val = frappe.get_cached_value("AI Assistant Settings", "AI Assistant Settings", "max_tool_rounds")
+	return max(1, min(16, int(val or 8)))

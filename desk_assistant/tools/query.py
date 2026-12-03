@@ -5,18 +5,59 @@ import re
 
 import frappe
 from frappe.model.db_query import DatabaseQuery
+from frappe.utils import cint
 
-from desk_assistant.utils.security import SECRET_FIELDNAMES, is_secret_field
 from desk_assistant.tools.guard import desk_path, guard_doctype, max_rows
+from desk_assistant.utils.security import SECRET_FIELDNAMES, is_secret_field
 
 DANGEROUS = re.compile(r";|--|/\*|\*/|\bunion\b|\bselect\b", re.I)
 IDENT = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
-AGG = re.compile(r"^(sum|count|avg|min|max)\(([A-Za-z][A-Za-z0-9_]*)\)$", re.I)
+AGG = re.compile(r"^(sum|count|avg|min|max)\(([A-Za-z][A-Za-z0-9_]*|\*)\)$", re.I)
 LINKED = re.compile(r"^([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)$")
 ORDER = re.compile(
 	r"^`?(?:sum|count|avg|min|max)\([A-Za-z][A-Za-z0-9_]*\)`?$|^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)?$",
 	re.I,
 )
+SYSTEM_FIELDS = frozenset(
+	{
+		"name",
+		"owner",
+		"creation",
+		"modified",
+		"modified_by",
+		"docstatus",
+		"idx",
+		"parent",
+		"parenttype",
+		"parentfield",
+	}
+)
+MAX_QUERY_FIELDS = 30
+MAX_QUERY_FILTERS = 20
+
+
+def _readable_fields(doctype: str) -> tuple[set[str], dict]:
+	meta = frappe.get_meta(doctype)
+	is_admin = frappe.session.user == "Administrator"
+	allowed_levels = (
+		set(meta.get_permlevel_access("read", user=frappe.session.user) or [0])
+		if not is_admin
+		else None
+	)
+	readable = set(SYSTEM_FIELDS)
+	by_name = {}
+	for df in meta.fields:
+		if not df.fieldname:
+			continue
+		if df.fieldtype == "Password" or is_secret_field(df.fieldname):
+			continue
+		if cint(df.hidden):
+			continue
+		if allowed_levels is not None and cint(df.permlevel) not in allowed_levels:
+			continue
+		readable.add(df.fieldname)
+		by_name[df.fieldname] = df
+	return readable, by_name
 
 
 def run(args: dict) -> dict:
@@ -25,18 +66,22 @@ def run(args: dict) -> dict:
 	if err:
 		return err
 
-	fields = _clean_fields(args.get("fields") or ["name"])
+	fields = _clean_fields(args.get("fields") or ["name"])[:MAX_QUERY_FIELDS]
 	group_by = _clean_ident(args.get("group_by"))
 	checked = _validate_fields(doctype, fields, group_by)
 	if checked.get("error"):
 		return checked
 	fields = checked["fields"]
+	if group_by:
+		readable, _ = _readable_fields(doctype)
+		if group_by not in readable:
+			return _unknown_field(doctype, group_by)
 
 	limit = min(max(1, _as_int(args.get("limit"), 10)), max_rows())
-	filters, ferr = _sanitize_filters(args.get("filters"), "filters")
+	filters, ferr = _sanitize_filters(doctype, args.get("filters"), "filters")
 	if ferr:
 		return ferr
-	or_filters, oerr = _sanitize_filters(args.get("or_filters"), "or_filters")
+	or_filters, oerr = _sanitize_filters(doctype, args.get("or_filters"), "or_filters")
 	if oerr:
 		return oerr
 	order_by = _clean_order(args.get("order_by"))
@@ -81,31 +126,72 @@ def _as_int(value, default: int) -> int:
 		return default
 
 
-def _sanitize_filters(filters, label: str):
+def _validate_filter_field(doctype: str, field: str, target_doctype: str | None = None) -> dict | None:
+	if not field or DANGEROUS.search(field):
+		return {"error": "invalid_filter", "field": str(field or "")}
+	if is_secret_field(field):
+		return {"error": "invalid_filter", "field": field, "message": "Secret fields cannot be queried."}
+	if target_doctype:
+		target_doctype = target_doctype.strip()
+		if target_doctype != doctype:
+			err = guard_doctype(target_doctype)
+			if err:
+				return err
+		readable, _ = _readable_fields(target_doctype)
+		if not IDENT.match(field) or field not in readable:
+			return {"error": "invalid_filter", "field": field}
+		return None
+	linked = LINKED.match(field)
+	if linked:
+		link_field, target_field = linked.group(1), linked.group(2)
+		if is_secret_field(target_field):
+			return {"error": "invalid_filter", "field": field, "message": "Secret fields cannot be queried."}
+		_, by_name = _readable_fields(doctype)
+		df = by_name.get(link_field)
+		if not df or df.fieldtype != "Link" or not df.options:
+			return {"error": "invalid_filter", "field": field}
+		err = guard_doctype(df.options)
+		if err:
+			return err
+		target_readable, _ = _readable_fields(df.options)
+		if target_field not in target_readable:
+			return {"error": "invalid_filter", "field": field}
+		return None
+	if not IDENT.match(field):
+		return {"error": "invalid_filter", "field": field}
+	readable, _ = _readable_fields(doctype)
+	if field not in readable:
+		return {"error": "invalid_filter", "field": field}
+	return None
+
+
+def _sanitize_filters(doctype: str, filters, label: str):
 	if not filters:
 		return None, None
 	if isinstance(filters, str):
 		return None, {"error": "invalid_filter", "message": f"{label} must be a list or object."}
 	if isinstance(filters, dict):
+		if len(filters) > MAX_QUERY_FILTERS:
+			return None, {"error": "invalid_filter", "message": f"Too many {label} (max {MAX_QUERY_FILTERS})."}
 		for key in filters:
-			if DANGEROUS.search(str(key)) or not (IDENT.match(str(key)) or LINKED.match(str(key))):
-				return None, {"error": "invalid_filter", "field": str(key)}
+			err = _validate_filter_field(doctype, str(key))
+			if err:
+				return None, err
 		return filters, None
 	if isinstance(filters, list):
+		if len(filters) > MAX_QUERY_FILTERS:
+			return None, {"error": "invalid_filter", "message": f"Too many {label} (max {MAX_QUERY_FILTERS})."}
 		for item in filters:
-			field = _filter_field(item)
-			if field and DANGEROUS.search(field):
-				return None, {"error": "invalid_filter", "field": field}
+			if not isinstance(item, (list, tuple)) or len(item) < 2:
+				return None, {"error": "invalid_filter", "message": f"Invalid entry in {label}."}
+			if len(item) >= 4 and isinstance(item[0], str) and isinstance(item[1], str):
+				err = _validate_filter_field(doctype, str(item[1]), target_doctype=str(item[0]))
+			else:
+				err = _validate_filter_field(doctype, str(item[0]))
+			if err:
+				return None, err
 		return filters, None
 	return None, {"error": "invalid_filter", "message": f"{label} must be a list or object."}
-
-
-def _filter_field(item) -> str | None:
-	if isinstance(item, (list, tuple)) and len(item) >= 2:
-		if len(item) >= 4 and isinstance(item[0], str) and isinstance(item[1], str):
-			return str(item[1])
-		return str(item[0])
-	return None
 
 
 def _clean_fields(fields) -> list[str]:
@@ -146,29 +232,13 @@ def _clean_order(value) -> str | None:
 
 def _validate_fields(doctype: str, fields: list[str], group_by: str | None) -> dict:
 	meta = frappe.get_meta(doctype)
-	names = {df.fieldname for df in meta.fields}
-	names.update(
-		{
-			"name",
-			"owner",
-			"creation",
-			"modified",
-			"modified_by",
-			"docstatus",
-			"idx",
-			"parent",
-			"parenttype",
-			"parentfield",
-		}
-	)
+	names, by_name = _readable_fields(doctype)
 	clean = []
 	for field in fields:
 		if DANGEROUS.search(field):
 			return {"error": "invalid_field", "field": field}
 		agg = AGG.match(field)
 		if agg:
-			if not group_by:
-				return {"error": "invalid_field", "field": field, "message": "Aggregates need group_by."}
 			inner = agg.group(2)
 			if inner != "*" and inner not in names:
 				return {"error": "invalid_field", "field": field}
@@ -177,23 +247,23 @@ def _validate_fields(doctype: str, fields: list[str], group_by: str | None) -> d
 		linked = LINKED.match(field)
 		if linked:
 			link_field, target_field = linked.group(1), linked.group(2)
-			df = meta.get_field(link_field)
-			if not df or df.fieldtype != "Link" or not df.options:
-				return {"error": "invalid_field", "field": field}
-			target_meta = frappe.get_meta(df.options)
-			target_names = {f.fieldname for f in target_meta.fields} | {"name"}
-			if target_field not in target_names:
-				return {"error": "invalid_field", "field": field}
 			if is_secret_field(target_field):
 				return {
 					"error": "invalid_field",
 					"field": field,
 					"message": "Secret fields cannot be queried.",
 				}
+			df = by_name.get(link_field)
+			if not df or df.fieldtype != "Link" or not df.options:
+				return {"error": "invalid_field", "field": field}
+			err = guard_doctype(df.options)
+			if err:
+				return err
+			target_names, _ = _readable_fields(df.options)
+			if target_field not in target_names:
+				return {"error": "invalid_field", "field": field}
 			clean.append(field)
 			continue
-		if not IDENT.match(field) or field not in names:
-			return _unknown_field(doctype, field)
 		if is_secret_field(field):
 			return {
 				"error": "invalid_field",
@@ -207,6 +277,8 @@ def _validate_fields(doctype: str, fields: list[str], group_by: str | None) -> d
 				"field": field,
 				"message": "Secret fields cannot be queried.",
 			}
+		if not IDENT.match(field) or field not in names:
+			return _unknown_field(doctype, field)
 		clean.append(field)
 	return {"fields": clean}
 
@@ -232,12 +304,13 @@ def _suggested_fields(doctype: str) -> list[str]:
 		"Column Break",
 		"Section Break",
 	}
+	readable, _ = _readable_fields(doctype)
 	meta = frappe.get_meta(doctype)
 	out = ["name"]
 	if getattr(meta, "istable", 0):
 		out.extend(["parent", "parenttype", "parentfield"])
 	for df in meta.fields:
-		if df.fieldtype in skip or not df.fieldname:
+		if df.fieldtype in skip or not df.fieldname or df.fieldname not in readable:
 			continue
 		if is_secret_field(df.fieldname):
 			continue
