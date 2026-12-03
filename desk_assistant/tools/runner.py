@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Desk Assistant and contributors
 # For license information, please see license.txt
 
+import hashlib
 import json
 
 import frappe
@@ -9,6 +10,8 @@ from desk_assistant.permissions import user_can_use_assistant
 from desk_assistant.tools import get_doc, get_me, get_meta, query, report, search
 
 MAX_RESULT_CHARS = 12000
+TOOL_CACHE_SECONDS = 30
+CACHEABLE_TOOLS = frozenset({"query", "run_report", "get_meta", "search"})
 
 SCHEMAS = [
 	{
@@ -137,6 +140,11 @@ def run_tool(name: str, arguments) -> dict:
 	if not handler:
 		return {"error": "unknown_tool", "name": name}
 	args = _parse_args(arguments)
+	cache_key = _tool_cache_key(name, args)
+	if cache_key:
+		cached = frappe.cache.get_value(cache_key)
+		if isinstance(cached, dict):
+			return cached
 	try:
 		result = handler(args)
 	except Exception as exc:
@@ -144,7 +152,21 @@ def run_tool(name: str, arguments) -> dict:
 		return {"error": "tool_failed", "name": name, "message": str(exc)[:240]}
 	# Caught PermissionError still queues a Desk modal via _server_messages.
 	frappe.clear_messages()
-	return _cap(result if isinstance(result, dict) else {"result": result})
+	capped = _cap(result if isinstance(result, dict) else {"result": result})
+	if cache_key and not capped.get("error"):
+		frappe.cache.set_value(cache_key, capped, expires_in_sec=TOOL_CACHE_SECONDS)
+	return capped
+
+
+def _tool_cache_key(name: str, args: dict) -> str:
+	if name not in CACHEABLE_TOOLS or getattr(frappe.flags, "in_test", False):
+		return ""
+	user = frappe.session.user or ""
+	if not user:
+		return ""
+	raw = json.dumps({"u": user, "t": name, "a": args}, sort_keys=True, default=str)
+	digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+	return f"desk_assistant:tool:{digest}"
 
 
 def _parse_args(arguments) -> dict:

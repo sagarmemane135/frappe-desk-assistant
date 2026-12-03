@@ -10,6 +10,7 @@ from frappe.desk.query_report import run as run_query_report
 from frappe.utils import getdate
 
 from desk_assistant.tools.guard import max_rows
+from desk_assistant.utils.security import is_blocked_doctype, is_doctype_tool_allowed
 
 FINANCIAL_MARKERS = (
 	"profit and loss",
@@ -476,16 +477,21 @@ def _report_denied(report: str) -> dict | None:
 	if not doc.is_permitted():
 		return {"error": "permission_denied", "report": report}
 	ref = doc.ref_doctype
-	if ref and not frappe.has_permission(ref, "report"):
-		return {
-			"error": "permission_denied",
-			"report": report,
-			"doctype": ref,
-			"message": (
-				f"No report permission on {ref}. "
-				"Do not invent numbers. Use query on a DocType the user can read."
-			),
-		}
+	if ref:
+		if is_blocked_doctype(ref):
+			return {"error": "blocked", "report": report, "doctype": ref}
+		if not is_doctype_tool_allowed(ref):
+			return {"error": "not_allowed", "report": report, "doctype": ref}
+		if not frappe.has_permission(ref, "report"):
+			return {
+				"error": "permission_denied",
+				"report": report,
+				"doctype": ref,
+				"message": (
+					f"No report permission on {ref}. "
+					"Do not invent numbers. Use query on a DocType the user can read."
+				),
+			}
 	return None
 
 
