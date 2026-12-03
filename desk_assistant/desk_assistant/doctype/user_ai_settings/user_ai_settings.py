@@ -35,6 +35,8 @@ class UserAISettings(Document):
 				provider=(self.provider or "").strip(),
 				allow_private=is_manager,
 			)
+		before = self.get_doc_before_save() if not self.is_new() else None
+		prev_rows = {r.name: r for r in (before.get("profiles") or []) if r.name} if before else {}
 		for row in self.get("profiles") or []:
 			ignore_blank_or_dummy_password(row, "api_key")
 			if (row.base_url or "").strip():
@@ -43,13 +45,30 @@ class UserAISettings(Document):
 					provider=(row.provider or "").strip(),
 					allow_private=is_manager,
 				)
-			if not (row.profile_name or "").strip():
+			prev_row = prev_rows.get(row.name) if row.name else None
+			prev_auto = profile_label(prev_row.provider, prev_row.model) if prev_row else ""
+			current_name = (row.profile_name or "").strip()
+			if not current_name or (
+				prev_auto
+				and current_name == prev_auto
+				and (
+					(row.provider or "") != (prev_row.provider or "")
+					or (row.model or "") != (prev_row.model or "")
+				)
+			):
 				row.profile_name = profile_label(row.provider, row.model)
-		self._sync_active_profile()
+		self._sync_active_profile(before=before)
 
-	def _sync_active_profile(self):
+	def _sync_active_profile(self, before=None):
 		rows = list(self.get("profiles") or [])
 		if not rows:
+			return
+		if getattr(self.flags, "clear_active_profile", False):
+			for row in rows:
+				row.is_active = 0
+			self.provider = ""
+			self.model = ""
+			self.base_url = ""
 			return
 		active = [row for row in rows if cint(row.is_active)]
 		if len(active) > 1:
@@ -58,9 +77,41 @@ class UserAISettings(Document):
 				row.is_active = 1 if row is keep else 0
 			active = [keep]
 		if not active:
+			if not (self.provider or "").strip() and not (self.model or "").strip():
+				return
 			rows[0].is_active = 1
 			active = [rows[0]]
 		row = active[0]
+		if before:
+			prev_rows = {r.name: r for r in (before.get("profiles") or []) if r.name}
+			prev_row = prev_rows.get(row.name) if row.name else None
+			top_changed = (
+				(self.provider or "") != (before.provider or "")
+				or (self.model or "") != (before.model or "")
+				or (self.base_url or "") != (before.base_url or "")
+			)
+			row_changed = (
+				prev_row is None
+				or (row.provider or "") != (prev_row.provider or "")
+				or (row.model or "") != (prev_row.model or "")
+				or (row.base_url or "") != (prev_row.base_url or "")
+				or cint(row.is_active) != cint(prev_row.is_active)
+			)
+			if top_changed and not row_changed:
+				if not (self.provider or "").strip():
+					for item in rows:
+						item.is_active = 0
+					self.provider = ""
+					self.model = ""
+					self.base_url = ""
+					return
+				prev_auto = profile_label(row.provider, row.model)
+				row.provider = (self.provider or "").strip()
+				row.model = (self.model or "").strip()
+				row.base_url = (self.base_url or "").strip()
+				current_name = (row.profile_name or "").strip()
+				if not current_name or current_name == prev_auto:
+					row.profile_name = profile_label(row.provider, row.model)
 		self.provider = row.provider or ""
 		self.model = row.model or ""
 		self.base_url = row.base_url or ""
@@ -68,3 +119,8 @@ class UserAISettings(Document):
 	def on_update(self):
 		if self.user:
 			frappe.cache.hdel("bootinfo", self.user)
+			frappe.publish_realtime(
+				"desk_assistant_status_changed",
+				{"user": self.user},
+				user=self.user,
+			)

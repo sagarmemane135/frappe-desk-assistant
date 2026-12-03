@@ -29,6 +29,7 @@ from desk_assistant.utils.sessions import (
 	close_open_sessions,
 	pop_last_turn,
 	public_session,
+	truncate_from_idx,
 )
 
 SYSTEM_PROMPT = """You are a Desk assistant. Use tools; do not invent documents or totals.
@@ -68,13 +69,18 @@ def send(
 	session: str | None = None,
 	context: str | None = None,
 	retry: int | str | None = None,
+	truncate_from_idx_val: int | str | None = None,
+	from_idx: int | str | None = None,
 ) -> dict:
 	assert_can_use_assistant()
 	text = (message or "").strip()
 	if not text:
 		frappe.throw(_("Type a message."))
 	session_name = ensure_session(session)
-	if cint(retry):
+	cut = cint(from_idx or truncate_from_idx_val)
+	if cut > 0:
+		truncate_from_idx(session_name, cut)
+	elif cint(retry):
 		pop_last_turn(session_name, expected_user_text=text)
 	history = history_for_model(session_name)
 	language = resolve_reply_language(text, history)
@@ -85,7 +91,7 @@ def send(
 		session=session_name,
 		language=language,
 	)
-	append_turn(
+	user_idx = append_turn(
 		session_name,
 		text,
 		reply["text"],
@@ -97,6 +103,7 @@ def send(
 		"ok": True,
 		"error": None,
 		"session": session_name,
+		"user_idx": user_idx,
 		"provider": reply["provider"],
 		"model": reply["model"],
 		"message": reply["text"],
@@ -111,6 +118,7 @@ def stream(
 	session: str | None = None,
 	context: str | None = None,
 	retry: int | str | None = None,
+	from_idx: int | str | None = None,
 ):
 	"""NDJSON token stream. Tool rounds emit status; the final answer emits delta lines."""
 	assert_can_use_assistant()
@@ -124,18 +132,21 @@ def stream(
 		)
 	try:
 		session_name = ensure_session(session)
-		if cint(retry):
+		cut = cint(from_idx)
+		if cut > 0:
+			truncate_from_idx(session_name, cut)
+		elif cint(retry):
 			pop_last_turn(session_name, expected_user_text=text)
 		history = history_for_model(session_name)
 		language = resolve_reply_language(text, history)
 		model_text = with_user_lock(text, language)
-		append_user_message(session_name, text)
+		user_idx = append_user_message(session_name, text)
 	except Exception:
 		_release_stream_lock()
 		raise
 
 	def generate():
-		yield _ndjson({"type": "session", "session": session_name})
+		yield _ndjson({"type": "session", "session": session_name, "user_idx": user_idx})
 		turn_finished = False
 		accumulated_text = []
 		logged_tools = []

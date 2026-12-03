@@ -30,3 +30,7 @@ class AIAssistantSettings(Document):
 		# Grant flag lives in per-user bootinfo; a hard refresh is not enough without this.
 		frappe.cache.delete_key("bootinfo")
 		clear_allowlist_cache()
+		frappe.publish_realtime(
+			"desk_assistant_status_changed",
+			{"enabled": cint(self.enabled)},
+		)
