@@ -11,13 +11,25 @@ desk_assistant.form.DEFAULTS = {
 
 desk_assistant.form.bind = function (frm, map) {
 	frm._da_fields = map;
+	frm._da_last_provider = frm.doc[map.provider] || "";
 	desk_assistant.form.apply_defaults(frm, false);
 	desk_assistant.form.fetch_models(frm, true);
 };
 
 desk_assistant.form.apply_defaults = function (frm, dirty) {
 	const map = frm._da_fields;
-	const provider = frm.doc[map.provider];
+	const provider = frm.doc[map.provider] || "";
+	const provider_changed =
+		dirty && frm._da_last_provider != null && frm._da_last_provider !== provider;
+	frm._da_last_provider = provider;
+	if (frm._da_models_provider && frm._da_models_provider !== provider) {
+		frm._da_models = null;
+		frm._da_models_provider = null;
+		desk_assistant.form.set_models(frm, [], provider);
+	}
+	if (provider_changed && map.model && frm.doc[map.model]) {
+		frm.set_value(map.model, "");
+	}
 	const fixed = desk_assistant.form.DEFAULTS[provider];
 	if (!fixed) {
 		return;
@@ -43,7 +55,7 @@ desk_assistant.form.apply_defaults = function (frm, dirty) {
 	}
 };
 
-desk_assistant.form.set_models = function (frm, models) {
+desk_assistant.form.set_models = function (frm, models, provider) {
 	const map = frm._da_fields;
 	const field = map && frm.fields_dict[map.model];
 	if (!field) {
@@ -51,6 +63,7 @@ desk_assistant.form.set_models = function (frm, models) {
 	}
 	const list = (models || []).filter(Boolean);
 	frm._da_models = list;
+	frm._da_models_provider = provider != null ? provider : frm.doc[map.provider] || "";
 	field.df.max_items = Math.max(list.length, 99);
 	if (field.awesomplete) {
 		field.awesomplete.maxItems = field.df.max_items;
@@ -92,8 +105,8 @@ desk_assistant.form.fetch_models = function (frm, quiet) {
 	if (!provider) {
 		return;
 	}
-	if (quiet && frm._da_models && frm._da_models.length) {
-		desk_assistant.form.set_models(frm, frm._da_models);
+	if (quiet && frm._da_models && frm._da_models.length && frm._da_models_provider === provider) {
+		desk_assistant.form.set_models(frm, frm._da_models, provider);
 		return;
 	}
 	const field = frm.fields_dict[map.api_key];
@@ -122,7 +135,7 @@ desk_assistant.form.fetch_models = function (frm, quiet) {
 				}
 				return;
 			}
-			desk_assistant.form.set_models(frm, msg.models || []);
+			desk_assistant.form.set_models(frm, msg.models || [], provider);
 			if (!quiet) {
 				frappe.show_alert({
 					message: __("Loaded {0} models. Click Model and type to pick one.", [

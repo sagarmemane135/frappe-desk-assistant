@@ -47,6 +47,11 @@ frappe.ui.form.on("User AI Settings", {
 				});
 			});
 		}
+		if (window.desk_assistant && desk_assistant.show_tutorial) {
+			frm.add_custom_button(__("Quick Guide"), () => {
+				desk_assistant.show_tutorial(true);
+			});
+		}
 	},
 	fetch_models(frm) {
 		if (desk_assistant && desk_assistant.form) {
@@ -54,12 +59,15 @@ frappe.ui.form.on("User AI Settings", {
 		}
 	},
 	after_save(frm) {
-		if (
-			window.desk_assistant &&
-			desk_assistant.refresh_status &&
-			frm.doc.user === frappe.session.user
-		) {
-			desk_assistant.refresh_status();
+		if (window.desk_assistant && frm.doc.user === frappe.session.user) {
+			if (desk_assistant.sync_live_status) {
+				desk_assistant.sync_live_status(false);
+			} else if (desk_assistant.refresh_status) {
+				desk_assistant.refresh_status();
+			}
+			if ($("#desk-assistant-panel").hasClass("is-settings") && desk_assistant.fill_panel_settings) {
+				desk_assistant.fill_panel_settings();
+			}
 		}
 	},
 	user(frm) {

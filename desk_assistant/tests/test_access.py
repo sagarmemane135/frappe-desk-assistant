@@ -149,3 +149,55 @@ class TestAccess(FrappeTestCase):
 		bootinfo = frappe._dict({"desk_assistant": {"enabled": False}})
 		extend_bootinfo(bootinfo)
 		self.assertTrue(bootinfo.desk_assistant["enabled"])
+
+	def test_model_name_sync_across_profile_top_level_and_site_default(self):
+		from desk_assistant.api.sidebar import delete_profile, get_llm_settings, save_llm_settings
+
+		frappe.db.set_single_value("AI Assistant Settings", "enabled", 1)
+		frappe.set_user("Administrator")
+		before = {row["name"] for row in (get_llm_settings().get("profiles") or [])}
+
+		created = save_llm_settings(
+			provider="openai",
+			model="gpt-4o-mini",
+			base_url="https://api.openai.com/v1",
+			as_new=1,
+		)
+		profile_name = created["profile"]
+		self.assertTrue(profile_name)
+		active_row = next(r for r in created["profiles"] if r["name"] == profile_name)
+		self.assertEqual(active_row["label"], "openai · gpt-4o-mini")
+
+		# 1. Updating the model on the existing profile via sidebar refreshes its auto label too
+		updated = save_llm_settings(
+			provider="openai",
+			model="gpt-4.1",
+			base_url="https://api.openai.com/v1",
+			profile=profile_name,
+			as_new=0,
+		)
+		active_row = next(r for r in updated["profiles"] if r["name"] == profile_name)
+		self.assertEqual(updated["model"], "gpt-4.1")
+		self.assertEqual(active_row["model"], "gpt-4.1")
+		self.assertEqual(active_row["label"], "openai · gpt-4.1")
+
+		# 2. Editing top-level model on User AI Settings form syncs into active profile instead of reverting
+		doc = frappe.get_doc("User AI Settings", "Administrator")
+		doc.model = "gpt-4.1-mini"
+		doc.save()
+		doc.reload()
+		self.assertEqual(doc.model, "gpt-4.1-mini")
+		row = next(r for r in doc.profiles if r.name == profile_name)
+		self.assertEqual(row.model, "gpt-4.1-mini")
+		self.assertEqual(row.profile_name, "openai · gpt-4.1-mini")
+
+		# 3. Selecting "Site default" (provider="") deactivates personal profiles cleanly
+		reverted = save_llm_settings(provider="", model="", base_url="")
+		self.assertEqual(reverted["provider"], "")
+		self.assertEqual(reverted["profile"], "")
+		self.assertFalse(any(r["is_active"] for r in reverted["profiles"]))
+
+		# Cleanup
+		after_names = {row["name"] for row in (get_llm_settings().get("profiles") or [])}
+		for name in after_names - before:
+			delete_profile(name)

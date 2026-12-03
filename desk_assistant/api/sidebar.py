@@ -104,6 +104,15 @@ def save_llm_settings(
 	key = (api_key or "").strip()
 	if key and not (set(key) - {"*"}):
 		key = ""
+	if not provider:
+		doc.provider = ""
+		doc.model = ""
+		doc.base_url = ""
+		doc.flags.clear_active_profile = True
+		doc.save()
+		out = get_llm_settings()
+		out["ok"] = True
+		return out
 	upsert_profile(
 		doc,
 		name=profile,
