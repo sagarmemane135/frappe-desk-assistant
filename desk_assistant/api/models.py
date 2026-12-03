@@ -3,11 +3,13 @@
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 
 from desk_assistant.permissions import user_can_use_assistant, user_is_assistant_manager
 from desk_assistant.providers.base import DEFAULT_BASE_URLS, DEFAULT_MODELS, ProviderError
 from desk_assistant.providers.models import list_models as fetch_models
 from desk_assistant.providers.resolve import _password
+from desk_assistant.utils.security import validate_base_url
 
 
 @frappe.whitelist()
@@ -16,7 +18,8 @@ def get_provider_defaults() -> dict:
 	return {"base_urls": dict(DEFAULT_BASE_URLS), "models": dict(DEFAULT_MODELS)}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=30, seconds=60, methods=["POST"])
 def list_models(
 	provider: str | None = None,
 	base_url: str | None = None,
@@ -32,6 +35,7 @@ def list_models(
 	if not provider:
 		return {"ok": False, "models": [], "message": _("Select a provider first.")}
 
+	is_manager = user_is_assistant_manager()
 	key = _usable_key(api_key)
 	if not key:
 		key = _saved_key(source, settings_doctype, settings_name, settings_user, profile_name)
@@ -46,7 +50,8 @@ def list_models(
 			),
 		}
 
-	url = (base_url or "").strip() or DEFAULT_BASE_URLS.get(provider) or ""
+	raw_url = (base_url or "").strip() or DEFAULT_BASE_URLS.get(provider) or ""
+	url = validate_base_url(raw_url, provider=provider, allow_private=is_manager)
 	try:
 		models = fetch_models(provider, key, url)
 	except ProviderError as exc:
@@ -80,24 +85,41 @@ def _saved_key(
 	user: str | None = None,
 	profile_name: str | None = None,
 ) -> str:
-	"""Read the encrypted key for the row on the form, not the logged-in user."""
+	"""Read the encrypted key strictly within the caller's authorized scope."""
+	is_manager = user_is_assistant_manager()
 	source = (source or "user").strip()
 	doctype = (doctype or "").strip()
 	name = _lookup_name(name)
 	user = (user or "").strip()
 	profile_name = _lookup_name(profile_name)
+
+	if source == "site" or doctype == "AI Assistant Settings":
+		if not is_manager:
+			frappe.throw(
+				_("Only AI Assistant Managers can access site default credentials."),
+				frappe.PermissionError,
+			)
+		return _password("AI Assistant Settings", "AI Assistant Settings", "default_api_key")
+
 	if profile_name:
+		parent = frappe.db.get_value("User AI Model Profile", profile_name, "parent")
+		if not parent:
+			return ""
+		if not is_manager and parent != frappe.session.user:
+			frappe.throw(_("You can only access your own saved providers."), frappe.PermissionError)
 		key = _password("User AI Model Profile", profile_name, "api_key")
 		if key:
 			return key
-	if source == "site" or doctype == "AI Assistant Settings":
-		return _password("AI Assistant Settings", "AI Assistant Settings", "default_api_key")
+
 	for candidate in (name, user):
 		if not candidate:
 			continue
+		if not is_manager and candidate != frappe.session.user:
+			frappe.throw(_("You can only access your own AI settings."), frappe.PermissionError)
 		key = _password("User AI Settings", candidate, "api_key")
 		if key:
 			return key
+
 	if name or user:
 		return ""
 	return _password("User AI Settings", frappe.session.user, "api_key")

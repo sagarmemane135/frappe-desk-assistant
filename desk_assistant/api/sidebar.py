@@ -39,7 +39,7 @@ def _settings_with_profiles():
 	return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_prefs(width: int | str | None = None, collapsed: int | str | None = None) -> dict:
 	"""Persist sidebar layout without bumping modified (form timestamp stays valid)."""
 	assert_can_use_assistant()
@@ -86,7 +86,7 @@ def get_llm_settings() -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_llm_settings(
 	provider: str | None = None,
 	model: str | None = None,
@@ -119,7 +119,7 @@ def save_llm_settings(
 	return out
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def activate_profile(profile: str | None = None) -> dict:
 	assert_can_use_assistant()
 	doc = _settings_with_profiles()
@@ -133,7 +133,7 @@ def activate_profile(profile: str | None = None) -> dict:
 	return out
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_profile(profile: str | None = None) -> dict:
 	assert_can_use_assistant()
 	doc = _settings_with_profiles()
