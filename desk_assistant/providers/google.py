@@ -82,9 +82,13 @@ def _iter_parsed_stream(events):
 			usage = event["usageMetadata"]
 		for cand in event.get("candidates") or []:
 			content = cand.get("content") or {}
-			if vendor_content is None and content.get("parts"):
-				vendor_content = content
-			for part in content.get("parts") or []:
+			chunk_parts = content.get("parts") or []
+			if chunk_parts:
+				if vendor_content is None:
+					vendor_content = {"role": content.get("role") or "model", "parts": list(chunk_parts)}
+				else:
+					vendor_content["parts"].extend(chunk_parts)
+			for part in chunk_parts:
 				if not isinstance(part, dict) or part.get("thought"):
 					continue
 				if part.get("text"):
@@ -164,7 +168,11 @@ def _contents(messages: list[dict]) -> list[dict]:
 				parts.append(part)
 			out.append({"role": "model", "parts": parts or [{"text": ""}]})
 		elif role == "user":
-			out.append({"role": "user", "parts": [{"text": item.get("content") or ""}]})
+			part = {"text": item.get("content") or ""}
+			if out and out[-1].get("role") == "user":
+				out[-1]["parts"].append(part)
+			else:
+				out.append({"role": "user", "parts": [part]})
 	flush()
 	if not out:
 		raise ProviderError(_("Type a message."))

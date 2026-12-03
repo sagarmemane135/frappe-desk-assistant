@@ -6,6 +6,7 @@ from frappe import _
 from frappe.utils import cint
 from frappe.utils.password import get_decrypted_password
 
+from desk_assistant.permissions import user_is_assistant_manager
 from desk_assistant.providers.base import (
 	CHAT_PROVIDERS,
 	DEFAULT_BASE_URLS,
@@ -14,6 +15,7 @@ from desk_assistant.providers.base import (
 	NO_KEY_MESSAGE,
 	ProviderError,
 )
+from desk_assistant.utils.security import validate_base_url
 
 
 def resolve_llm_config(
@@ -21,7 +23,7 @@ def resolve_llm_config(
 	require_key: bool = True,
 	profile_name: str | None = None,
 ) -> LLMConfig:
-	"""User key → site default. Never return this to the browser."""
+	"""User key → site default (only when provider and base_url match site default)."""
 	user = user or frappe.session.user
 	site = _site_defaults()
 	row = _user_row(user)
@@ -29,17 +31,20 @@ def resolve_llm_config(
 	if profile_name and not profile:
 		raise ProviderError(_("Saved provider not found."))
 
-	provider = (profile.get("provider") if profile else "") or (row.get("provider") if row else "") or site.get("provider") or ""
-	model = (profile.get("model") if profile else "") or (row.get("model") if row else "") or site.get("model") or ""
-	base_url = (profile.get("base_url") if profile else "") or (row.get("base_url") if row else "") or site.get("base_url") or ""
-	user_key = _user_key(user, profile, row)
-	site_key = _password("AI Assistant Settings", "AI Assistant Settings", "default_api_key")
-	api_key = user_key or site_key
-	source = "user" if user_key else ("site" if site_key else "")
+	user_provider = (profile.get("provider") if profile else "") or (row.get("provider") if row else "") or ""
+	user_base_url = (profile.get("base_url") if profile else "") or (row.get("base_url") if row else "") or ""
+	site_provider = site.get("provider") or ""
+	site_base_url = (site.get("base_url") or DEFAULT_BASE_URLS.get(site_provider) or "").rstrip("/")
 
-	if provider == "ollama" and not api_key:
-		api_key = "ollama"
-		source = source or "ollama"
+	provider = user_provider or site_provider or ""
+	same_provider_as_site = not user_provider or user_provider == site_provider
+	model = (
+		(profile.get("model") if profile else "")
+		or (row.get("model") if row else "")
+		or (site.get("model") if same_provider_as_site else "")
+		or ""
+	)
+	base_url = user_base_url or (site.get("base_url") if same_provider_as_site else "") or ""
 
 	if not provider:
 		raise ProviderError(_("Set a provider on User AI Settings or AI Assistant Settings."))
@@ -58,6 +63,36 @@ def resolve_llm_config(
 	base_url = base_url.rstrip("/")
 	if provider == "anthropic" and base_url.endswith("/v1"):
 		base_url = base_url[:-3].rstrip("/")
+	if site_provider == "anthropic" and site_base_url.endswith("/v1"):
+		site_base_url = site_base_url[:-3].rstrip("/")
+
+	using_site_endpoint = (
+		bool(site_provider)
+		and provider == site_provider
+		and base_url == site_base_url
+	)
+	if user_base_url and not using_site_endpoint:
+		try:
+			base_url = validate_base_url(
+				base_url,
+				provider=provider,
+				allow_private=user_is_assistant_manager(user),
+			)
+		except frappe.ValidationError as exc:
+			raise ProviderError(str(exc)) from None
+
+	user_key = _user_key(user, profile, row)
+	site_key = (
+		_password("AI Assistant Settings", "AI Assistant Settings", "default_api_key")
+		if using_site_endpoint
+		else ""
+	)
+	api_key = user_key or site_key
+	source = "user" if user_key else ("site" if site_key else "")
+
+	if provider == "ollama" and not api_key:
+		api_key = "ollama"
+		source = source or "ollama"
 
 	if require_key and not api_key:
 		raise ProviderError(NO_KEY_MESSAGE)
