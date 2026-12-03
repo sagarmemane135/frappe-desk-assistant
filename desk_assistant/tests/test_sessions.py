@@ -412,3 +412,44 @@ class TestSessions(FrappeTestCase):
 				("assistant", "updated second answer"),
 			],
 		)
+
+	def test_large_tool_payload_saves_as_valid_json_and_preserves_citations(self):
+		import json
+
+		from desk_assistant.utils.sessions import append_turn, ensure_session, public_session
+
+		session = ensure_session(None)
+		huge_fields = [{"fieldname": f"field_{i}", "label": "X" * 120} for i in range(60)]
+		big_meta_payload = json.dumps({"doctype": "Student Group", "fields": huge_fields})
+		self.assertGreater(len(big_meta_payload), 4000)
+
+		big_rows_payload = json.dumps(
+			{
+				"doctype": "Student Group",
+				"rows": [
+					{"name": f"SG-{i:03d}", "desk_path": f"/app/student-group/SG-{i:03d}", "note": "Y" * 200}
+					for i in range(30)
+				],
+			}
+		)
+		self.assertGreater(len(big_rows_payload), 4000)
+
+		append_turn(
+			session,
+			"how many classes in secondary",
+			"There are 30 Form Class student groups.",
+			provider="openrouter",
+			model="nvidia/nemotron-3.5-lightning:free",
+			tool_rows=[
+				{"tool_name": "get_meta", "tool_payload": big_meta_payload},
+				{"tool_name": "query", "tool_payload": big_rows_payload},
+			],
+		)
+		doc = frappe.get_doc("AI Chat Session", session)
+		tool_msgs = [r for r in doc.messages if r.role == "tool"]
+		self.assertEqual(len(tool_msgs), 2)
+		for row in tool_msgs:
+			parsed = json.loads(row.tool_payload)
+			self.assertTrue(parsed.get("_truncated"))
+		pub = public_session(session)
+		self.assertTrue(any(c.get("name") == "SG-000" for c in pub["citations"]))

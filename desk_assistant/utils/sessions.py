@@ -334,9 +334,7 @@ def _append_rows(
 	inserted_idxs: list[int] = []
 	for offset, item in enumerate(rows, start=1):
 		row_idx = max_idx + offset
-		payload = item.get("tool_payload")
-		if isinstance(payload, (dict, list)):
-			payload = json.dumps(payload, default=str)[:TOOL_PAYLOAD_CAP]
+		payload = _serialize_tool_payload(item.get("tool_payload"))
 		row_doc = frappe.get_doc(
 			{
 				"doctype": "AI Chat Message",
@@ -401,6 +399,36 @@ def _tool_summary(tool_name: str, payload: dict) -> str:
 	return tool_name or "tool"
 
 
+def _serialize_tool_payload(raw) -> str | None:
+	"""Return a guaranteed-valid JSON string within TOOL_PAYLOAD_CAP for MariaDB JSON CHECK columns."""
+	if raw is None or raw == "":
+		return None
+	data = _as_json(raw) if isinstance(raw, (str, dict)) else {"result": raw}
+	dumped = json.dumps(data, default=str)
+	if len(dumped) <= TOOL_PAYLOAD_CAP:
+		return dumped
+	compact: dict = {"_truncated": True}
+	if isinstance(data, dict):
+		for key in ("doctype", "name", "desk_path", "report", "error"):
+			val = data.get(key)
+			if val:
+				compact[key] = str(val)[:200]
+		rows = data.get("rows")
+		if isinstance(rows, list):
+			compact["row_count"] = len(rows)
+			refs = [
+				{"name": str(r["name"])[:140], "desk_path": str(r["desk_path"])[:240]}
+				for r in rows
+				if isinstance(r, dict) and r.get("name") and r.get("desk_path")
+			]
+			if refs:
+				compact["rows"] = refs[:25]
+	dumped = json.dumps(compact, default=str)
+	if len(dumped) <= TOOL_PAYLOAD_CAP:
+		return dumped
+	return json.dumps({"_truncated": True, "doctype": compact.get("doctype", "")})
+
+
 def _as_json(raw):
 	if isinstance(raw, dict):
 		return raw
@@ -408,6 +436,6 @@ def _as_json(raw):
 		try:
 			data = json.loads(raw)
 		except json.JSONDecodeError:
-			return {"raw": raw[:TOOL_PAYLOAD_CAP]}
+			return {"raw": raw[:1000]}
 		return data if isinstance(data, dict) else {"result": data}
 	return {}
