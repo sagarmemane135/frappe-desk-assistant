@@ -24,7 +24,8 @@
    "label": "User",
    "options": "User",
    "read_only": 1,
-   "reqd": 1
+   "reqd": 1,
+   "search_index": 1
   },
   {
    "fieldname": "title",
@@ -38,7 +39,8 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Status",
-   "options": "Open\nClosed"
+   "options": "Open\nClosed",
+   "search_index": 1
   },
   {
    "fieldname": "column_break_meta",
@@ -116,5 +118,5 @@
  "sort_order": "DESC",
  "states": [],
  "title_field": "title",
- "track_changes": 1
+ "track_changes": 0
 }

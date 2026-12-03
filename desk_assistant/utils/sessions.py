@@ -5,41 +5,80 @@ import json
 
 import frappe
 from frappe import _
+from frappe.utils import add_days, cint, now_datetime
 
-from desk_assistant.utils.citations import from_session_messages
 from desk_assistant.permissions import user_is_assistant_manager
+from desk_assistant.utils.citations import from_session_messages
 
 HISTORY_CAP = 20
 CONTENT_CAP = 8000
 STORE_CAP = 20000
 TOOL_PAYLOAD_CAP = 4000
+DEFAULT_PAGE_SIZE = 80
 
 
 def ensure_session(name: str | None) -> str:
 	name = (name or "").strip()
 	if name and frappe.db.exists("AI Chat Session", name):
-		doc = frappe.get_doc("AI Chat Session", name)
-		_assert_owner(doc)
-		if doc.status == "Closed":
-			doc.status = "Open"
-			doc.save()
-		return doc.name
+		row = _session_meta(name)
+		if row.get("status") == "Closed":
+			frappe.db.set_value("AI Chat Session", name, "status", "Open")
+		return name
 	return _create()
 
 
 def history_for_model(session: str) -> list[dict]:
 	if not session or not frappe.db.exists("AI Chat Session", session):
 		return []
-	doc = frappe.get_doc("AI Chat Session", session)
-	_assert_owner(doc)
+	_session_meta(session)
+	rows = frappe.db.sql(
+		"""
+		SELECT role, content
+		FROM `tabAI Chat Message`
+		WHERE parent = %s AND parenttype = 'AI Chat Session' AND role IN ('user', 'assistant')
+		ORDER BY idx DESC
+		LIMIT %s
+		""",
+		(session, HISTORY_CAP),
+		as_dict=True,
+	)
+	rows.reverse()
 	out = []
-	for row in doc.messages or []:
-		if row.role not in ("user", "assistant"):
-			continue
-		content = (row.content or "").strip()[:CONTENT_CAP]
+	for r in rows:
+		content = (r.get("content") or "").strip()[:CONTENT_CAP]
 		if content:
-			out.append({"role": row.role, "content": content})
-	return out[-HISTORY_CAP:]
+			out.append({"role": r.get("role"), "content": content})
+	return out
+
+
+def append_user_message(session: str, user_text: str) -> None:
+	"""O(1) direct row append so user prompts survive aborts without loading full history."""
+	_append_rows(
+		session,
+		[{"role": "user", "content": (user_text or "")[:STORE_CAP]}],
+		title_candidate=user_text,
+	)
+	if not frappe.flags.in_test:
+		frappe.db.commit()
+
+
+def append_assistant_reply(
+	session: str,
+	assistant_text: str,
+	provider: str = "",
+	model: str = "",
+	tool_rows: list[dict] | None = None,
+	is_interrupted: bool = False,
+) -> None:
+	"""O(1) direct row append for tool rows and assistant reply."""
+	rows = _format_tool_rows(tool_rows)
+	content = (assistant_text or "")[:STORE_CAP]
+	if is_interrupted and not content:
+		content = _("(Stopped)")
+	rows.append({"role": "assistant", "content": content})
+	_append_rows(session, rows, provider=provider, model=model)
+	if not frappe.flags.in_test:
+		frappe.db.commit()
 
 
 def append_turn(
@@ -50,48 +89,84 @@ def append_turn(
 	model: str = "",
 	tool_rows: list[dict] | None = None,
 ) -> None:
-	doc = frappe.get_doc("AI Chat Session", session)
-	_assert_owner(doc)
-	if not doc.title or doc.title == "Chat":
-		snippet = (user_text or "").strip().split("\n")[0]
-		doc.title = (snippet or "Chat")[:80]
-	if provider:
-		doc.provider = provider
-	if model:
-		doc.model = model
-	doc.append("messages", {"role": "user", "content": (user_text or "")[:STORE_CAP]})
-	for row in tool_rows or []:
-		raw = row.get("tool_payload") or row.get("content") or ""
-		payload = _as_json(raw)
-		doc.append(
-			"messages",
-			{
-				"role": "tool",
-				"content": (row.get("content") or "")[:STORE_CAP],
-				"tool_name": (row.get("tool_name") or row.get("name") or "")[:140],
-				"tool_payload": payload,
-			},
-		)
-	doc.append("messages", {"role": "assistant", "content": (assistant_text or "")[:STORE_CAP]})
-	doc.flags.allow_message_write = True
-	doc.save()
+	rows = [{"role": "user", "content": (user_text or "")[:STORE_CAP]}]
+	rows.extend(_format_tool_rows(tool_rows))
+	rows.append({"role": "assistant", "content": (assistant_text or "")[:STORE_CAP]})
+	_append_rows(
+		session,
+		rows,
+		title_candidate=user_text,
+		provider=provider,
+		model=model,
+	)
+	if not frappe.flags.in_test:
+		frappe.db.commit()
 
 
-def public_session(session: str | None) -> dict:
+def public_session(
+	session: str | None,
+	limit: int = DEFAULT_PAGE_SIZE,
+	before_idx: int | None = None,
+) -> dict:
 	if not session or not frappe.db.exists("AI Chat Session", session):
-		return {"session": None, "title": "", "messages": []}
-	doc = frappe.get_doc("AI Chat Session", session)
-	_assert_owner(doc)
-	messages = [
-		{"role": row.role, "content": row.content or ""}
-		for row in (doc.messages or [])
-		if row.role in ("user", "assistant") and (row.content or "").strip()
-	]
+		return {
+			"session": None,
+			"title": "",
+			"messages": [],
+			"has_more": False,
+			"oldest_idx": None,
+			"citations": [],
+		}
+	meta = _session_meta(session)
+	cap = max(1, min(200, cint(limit) or DEFAULT_PAGE_SIZE))
+	params: list = [session]
+	idx_clause = ""
+	if before_idx is not None and cint(before_idx) > 0:
+		idx_clause = "AND idx < %s"
+		params.append(cint(before_idx))
+	params.append(cap + 1)
+
+	rows = frappe.db.sql(
+		f"""
+		SELECT idx, role, content
+		FROM `tabAI Chat Message`
+		WHERE parent = %s
+		  AND parenttype = 'AI Chat Session'
+		  AND role IN ('user', 'assistant')
+		  AND TRIM(COALESCE(content, '')) != ''
+		  {idx_clause}
+		ORDER BY idx DESC
+		LIMIT %s
+		""",
+		tuple(params),
+		as_dict=True,
+	)
+	has_more = len(rows) > cap
+	rows = rows[:cap]
+	rows.reverse()
+	oldest_idx = rows[0]["idx"] if rows else None
+	messages = [{"idx": r["idx"], "role": r["role"], "content": r["content"] or ""} for r in rows]
+
+	tool_rows = frappe.db.sql(
+		"""
+		SELECT role, tool_payload
+		FROM `tabAI Chat Message`
+		WHERE parent = %s
+		  AND parenttype = 'AI Chat Session'
+		  AND role = 'tool'
+		ORDER BY idx DESC
+		LIMIT 40
+		""",
+		(session,),
+		as_dict=True,
+	)
 	return {
-		"session": doc.name,
-		"title": doc.title or "",
+		"session": session,
+		"title": meta.get("title") or "",
 		"messages": messages,
-		"citations": from_session_messages(doc.messages),
+		"has_more": has_more,
+		"oldest_idx": oldest_idx,
+		"citations": from_session_messages(tool_rows),
 	}
 
 
@@ -107,12 +182,49 @@ def latest_open_session() -> str | None:
 
 
 def close_open_sessions() -> None:
-	for name in frappe.get_all(
+	open_sessions = frappe.get_all(
 		"AI Chat Session",
 		filters={"user": frappe.session.user, "status": "Open"},
 		pluck="name",
-	):
-		frappe.db.set_value("AI Chat Session", name, "status", "Closed")
+	)
+	if open_sessions:
+		frappe.db.set_value(
+			"AI Chat Session",
+			{"name": ("in", open_sessions)},
+			"status",
+			"Closed",
+			update_modified=False,
+		)
+
+
+def clean_old_sessions(days: int = 180, batch_size: int = 500) -> int:
+	"""Purge Closed sessions older than `days` in bounded batches to avoid table locks."""
+	if not frappe.db.exists("DocType", "AI Chat Session"):
+		return 0
+	days = max(cint(days) or 180, 7)
+	batch_size = max(1, min(2000, cint(batch_size) or 500))
+	cutoff = add_days(now_datetime(), -days)
+	total = 0
+	while True:
+		names = frappe.get_all(
+			"AI Chat Session",
+			filters={"status": "Closed", "modified": ("<", cutoff)},
+			limit_page_length=batch_size,
+			pluck="name",
+		)
+		if not names:
+			break
+		frappe.db.delete(
+			"AI Chat Message",
+			filters={"parent": ("in", names), "parenttype": "AI Chat Session"},
+		)
+		frappe.db.delete("AI Chat Session", filters={"name": ("in", names)})
+		total += len(names)
+		if not frappe.flags.in_test:
+			frappe.db.commit()
+		if len(names) < batch_size:
+			break
+	return total
 
 
 def _create() -> str:
@@ -128,11 +240,103 @@ def _create() -> str:
 	return doc.name
 
 
-def _assert_owner(doc) -> None:
-	if user_is_assistant_manager():
-		return
-	if getattr(doc, "user", None) != frappe.session.user:
+def _session_meta(session: str) -> dict:
+	row = frappe.db.get_value(
+		"AI Chat Session",
+		session,
+		["name", "user", "title", "status", "provider", "model"],
+		as_dict=True,
+	)
+	if not row:
+		frappe.throw(_("Chat session not found."), frappe.DoesNotExistError)
+	if not user_is_assistant_manager() and row.get("user") != frappe.session.user:
 		frappe.throw(_("You can only access your own chat sessions."), frappe.PermissionError)
+	return row
+
+
+def _append_rows(
+	session: str,
+	rows: list[dict],
+	*,
+	title_candidate: str = "",
+	provider: str = "",
+	model: str = "",
+) -> None:
+	meta = _session_meta(session)
+	max_idx = cint(
+		frappe.db.sql(
+			"""
+			SELECT COALESCE(MAX(idx), 0)
+			FROM `tabAI Chat Message`
+			WHERE parent = %s AND parenttype = 'AI Chat Session'
+			""",
+			(session,),
+		)[0][0]
+	)
+	for offset, item in enumerate(rows, start=1):
+		payload = item.get("tool_payload")
+		if isinstance(payload, (dict, list)):
+			payload = json.dumps(payload, default=str)[:TOOL_PAYLOAD_CAP]
+		row_doc = frappe.get_doc(
+			{
+				"doctype": "AI Chat Message",
+				"parent": session,
+				"parenttype": "AI Chat Session",
+				"parentfield": "messages",
+				"idx": max_idx + offset,
+				"role": item.get("role") or "assistant",
+				"content": (item.get("content") or "")[:STORE_CAP],
+				"tool_name": (item.get("tool_name") or "")[:140],
+				"tool_payload": payload,
+			}
+		)
+		row_doc.db_insert()
+
+	updates = {}
+	if title_candidate and (not meta.get("title") or meta.get("title") == "Chat"):
+		snippet = (title_candidate or "").strip().split("\n")[0]
+		updates["title"] = (snippet or "Chat")[:80]
+	if provider and provider != meta.get("provider"):
+		updates["provider"] = provider[:140]
+	if model and model != meta.get("model"):
+		updates["model"] = model[:140]
+	if updates:
+		frappe.db.set_value("AI Chat Session", session, updates)
+	else:
+		frappe.db.set_value("AI Chat Session", session, "modified", now_datetime(), update_modified=False)
+
+
+def _format_tool_rows(tool_rows: list[dict] | None) -> list[dict]:
+	out = []
+	for row in tool_rows or []:
+		raw = row.get("tool_payload") or row.get("content") or ""
+		payload = _as_json(raw)
+		summary = (row.get("summary") or "").strip()
+		if not summary:
+			summary = _tool_summary(row.get("tool_name") or row.get("name") or "", payload)
+		out.append(
+			{
+				"role": "tool",
+				"content": summary[:1000],
+				"tool_name": (row.get("tool_name") or row.get("name") or "")[:140],
+				"tool_payload": payload,
+			}
+		)
+	return out
+
+
+def _tool_summary(tool_name: str, payload: dict) -> str:
+	if not isinstance(payload, dict):
+		return tool_name or "tool"
+	if payload.get("error"):
+		return f"{tool_name}: error ({payload.get('error')})"
+	if isinstance(payload.get("rows"), list):
+		target = payload.get("doctype") or payload.get("report") or ""
+		prefix = f"{tool_name}({target})" if target else tool_name
+		return f"{prefix}: {len(payload['rows'])} rows"
+	if payload.get("doctype") and payload.get("name"):
+		return f"{tool_name}({payload['doctype']} {payload['name']})"
+	return tool_name or "tool"
 
 
 def _as_json(raw):
