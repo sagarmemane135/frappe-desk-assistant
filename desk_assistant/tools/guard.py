@@ -15,7 +15,14 @@ def guard_doctype(doctype: str, ptype: str = "read") -> dict | None:
 	if not doctype:
 		return {"error": "invalid", "message": "Set a DocType."}
 	if not frappe.db.exists("DocType", doctype):
-		return {"error": "not_found", "doctype": doctype}
+		from desk_assistant.tools.discover import suggest_doctypes
+
+		suggestions = [item["name"] for item in suggest_doctypes(keyword=doctype, limit=6)]
+		out = {"error": "not_found", "doctype": doctype}
+		if suggestions:
+			out["suggestions"] = suggestions
+			out["hint"] = f"DocType '{doctype}' does not exist. Try one of: {', '.join(suggestions)}, or call discover."
+		return out
 	if is_blocked_doctype(doctype):
 		return {"error": "blocked", "doctype": doctype}
 	if not is_doctype_tool_allowed(doctype):

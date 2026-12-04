@@ -103,7 +103,14 @@ def run(args: dict) -> dict:
 	if not report:
 		return {"error": "invalid", "message": "Set a report name."}
 	if not frappe.db.exists("Report", report):
-		return {"error": "not_found", "report": report}
+		from desk_assistant.tools.discover import suggest_reports
+
+		suggestions = [item["name"] for item in suggest_reports(keyword=report, limit=6)]
+		out = {"error": "not_found", "report": report}
+		if suggestions:
+			out["suggestions"] = suggestions
+			out["hint"] = f"Report '{report}' does not exist. Try one of: {', '.join(suggestions)}, or call discover."
+		return out
 	denied = _report_denied(report)
 	if denied:
 		return denied
@@ -125,13 +132,17 @@ def run(args: dict) -> dict:
 		}
 	except Exception as exc:
 		frappe.clear_messages()
-		return {
+		err_payload = {
 			"error": "report_failed",
 			"report": report,
 			"filters_used": filters,
 			"message": str(exc)[:240],
 			"hint": _hint(report),
 		}
+		expected = _declared_filters(report)
+		if expected:
+			err_payload["expected_filters"] = expected
+		return err_payload
 	columns = result.get("columns") or []
 	data = result.get("result") or result.get("data") or []
 	rows = [_slim_row(row) for row in data]
@@ -144,6 +155,13 @@ def run(args: dict) -> dict:
 		"truncated": len(rows) > limit,
 		"filters_used": filters,
 	}
+	report_summary = result.get("report_summary")
+	if isinstance(report_summary, list) and report_summary:
+		payload["report_summary"] = [
+			{k: v for k, v in item.items() if k in ("label", "value", "datatype", "currency", "indicator")}
+			for item in report_summary[:12]
+			if isinstance(item, dict)
+		]
 	if payload["truncated"]:
 		payload["note"] = (
 			"Showing a subset of report rows (totals first). "
@@ -493,6 +511,27 @@ def _report_denied(report: str) -> dict | None:
 				),
 			}
 	return None
+
+
+def _declared_filters(report: str) -> list[dict]:
+	try:
+		doc = frappe.get_cached_doc("Report", report)
+	except Exception:
+		return []
+	out = []
+	for row in doc.get("filters") or []:
+		if not getattr(row, "fieldname", None):
+			continue
+		out.append(
+			{
+				"fieldname": row.fieldname,
+				"label": getattr(row, "label", "") or row.fieldname,
+				"fieldtype": getattr(row, "fieldtype", "") or "Data",
+				"mandatory": bool(getattr(row, "mandatory", 0)),
+				"default": getattr(row, "default", None),
+			}
+		)
+	return out[:20]
 
 
 def _column_labels(columns: list) -> list:
