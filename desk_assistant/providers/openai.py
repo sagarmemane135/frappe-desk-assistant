@@ -75,11 +75,20 @@ def _iter_parsed_stream(events):
 	parts = []
 	tool_acc: dict[int, dict] = {}
 	usage = {}
+	finish_reason = ""
+	saw_reasoning = False
 	for event in events:
+		err = event.get("error")
+		if isinstance(err, dict) and err.get("message"):
+			raise ProviderError(_("Provider error: {0}").format(str(err["message"])[:240]))
 		if event.get("usage"):
 			usage = event["usage"]
 		for choice in event.get("choices") or []:
+			if choice.get("finish_reason"):
+				finish_reason = str(choice.get("finish_reason"))
 			delta = choice.get("delta") or {}
+			if delta.get("reasoning") or delta.get("reasoning_content"):
+				saw_reasoning = True
 			piece = _content_text(delta.get("content"), strip=False)
 			if piece:
 				parts.append(piece)
@@ -107,6 +116,10 @@ def _iter_parsed_stream(events):
 			}
 		)
 	if not text and not tool_calls:
+		if finish_reason == "length" or saw_reasoning:
+			raise ProviderError(
+				_("The model ran out of tokens before answering. Increase Max Tokens or try another model.")
+			)
 		raise ProviderError(_("The provider returned an empty message."))
 	yield Completion(
 		text=text,

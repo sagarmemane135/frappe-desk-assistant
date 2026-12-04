@@ -8,6 +8,8 @@ from desk_assistant.utils.security import SECRET_FIELDNAMES
 from desk_assistant.tools.guard import desk_path, guard_doctype
 
 PASSWORD_TYPES = frozenset({"Password"})
+MAX_CHILD_ROWS = 30
+KEEP_BASE_FIELDS = frozenset({"name", "doctype", "docstatus", "owner", "creation", "modified"})
 
 
 def run(args: dict) -> dict:
@@ -16,8 +18,12 @@ def run(args: dict) -> dict:
 	err = guard_doctype(doctype)
 	if err:
 		return err
+	meta = frappe.get_meta(doctype)
 	if not name:
-		return {"error": "invalid", "message": "Set a document name."}
+		if meta.issingle:
+			name = doctype
+		else:
+			return {"error": "invalid", "message": "Set a document name."}
 	try:
 		if not frappe.has_permission(doctype, ptype="read", doc=name):
 			return {"error": "permission_denied", "doctype": doctype, "name": name}
@@ -30,8 +36,30 @@ def run(args: dict) -> dict:
 		return {"error": "permission_denied", "doctype": doctype, "name": name}
 	doc.apply_fieldlevel_read_permissions()
 	data = strip_secrets(doc.as_dict())
+	requested_fields = args.get("fields")
+	if isinstance(requested_fields, list) and requested_fields:
+		wanted = {str(f).strip() for f in requested_fields if str(f).strip()} | set(KEEP_BASE_FIELDS)
+		data = {k: v for k, v in data.items() if k in wanted}
+	data = _slim_doc(data)
 	data["desk_path"] = desk_path(doctype, name)
 	return {"doctype": doctype, "name": name, "doc": data}
+
+
+def _slim_doc(data: dict) -> dict:
+	"""Drop empty/null noise and bound large child tables so get_doc stays within tool size limits."""
+	out = {}
+	for key, val in data.items():
+		if val in (None, ""):
+			continue
+		if isinstance(val, list):
+			total = len(val)
+			out[key] = val[:MAX_CHILD_ROWS]
+			if total > MAX_CHILD_ROWS:
+				out[f"_{key}_total"] = total
+				out[f"_{key}_truncated"] = True
+		else:
+			out[key] = val
+	return out
 
 
 def strip_secrets(data: dict) -> dict:

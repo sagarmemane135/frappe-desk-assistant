@@ -7,19 +7,42 @@ import json
 import frappe
 
 from desk_assistant.permissions import user_can_use_assistant
-from desk_assistant.tools import get_doc, get_me, get_meta, query, report, search
+from desk_assistant.tools import aggregate, discover, get_doc, get_me, get_meta, query, report, search
 
-MAX_RESULT_CHARS = 12000
+MAX_RESULT_CHARS = 16000
 TOOL_CACHE_SECONDS = 30
-CACHEABLE_TOOLS = frozenset({"query", "run_report", "get_meta", "search"})
+CACHEABLE_TOOLS = frozenset({"discover", "aggregate", "query", "run_report", "get_meta", "search"})
 
 SCHEMAS = [
 	{
-		"name": "get_meta",
-		"description": "Field names, types, and Link targets for a DocType. Call before query if unsure of columns.",
+		"name": "discover",
+		"description": (
+			"Find readable DocTypes and permitted Reports by keyword, module, or ref_doctype. "
+			"Use first when unsure of the exact DocType or Report name (e.g. 'student', 'fee', 'payroll', 'invoice')."
+		),
 		"parameters": {
 			"type": "object",
-			"properties": {"doctype": {"type": "string"}},
+			"properties": {
+				"query": {"type": "string", "description": "Keyword(s) to search in DocType/Report names."},
+				"kind": {"type": "string", "enum": ["all", "doctype", "report"]},
+				"module": {"type": "string", "description": "Optional module filter (e.g. Accounts, Education, HR)."},
+				"ref_doctype": {"type": "string", "description": "Optional reference DocType when searching reports."},
+				"limit": {"type": "integer"},
+			},
+		},
+	},
+	{
+		"name": "get_meta",
+		"description": (
+			"Field names, types, Link targets, and child Table DocTypes for a DocType. "
+			"Pass search='<keyword>' to locate specific or custom fields on large DocTypes."
+		),
+		"parameters": {
+			"type": "object",
+			"properties": {
+				"doctype": {"type": "string"},
+				"search": {"type": "string", "description": "Optional substring filter on fieldname, label, or options."},
+			},
 			"required": ["doctype"],
 		},
 	},
@@ -37,13 +60,72 @@ SCHEMAS = [
 		},
 	},
 	{
+		"name": "aggregate",
+		"description": (
+			"Exact permission-safe counts, sums, averages, min/max, distinct counts, group-bys, and time-series trends "
+			"(year/quarter/month/day) across ANY DocType — never limited by row sampling. "
+			"Prefer aggregate over query whenever answering 'how many', 'total', 'breakdown by X', 'top N by amount', "
+			"or building bar/line/pie chart data."
+		),
+		"parameters": {
+			"type": "object",
+			"properties": {
+				"doctype": {"type": "string"},
+				"metrics": {
+					"type": "array",
+					"description": (
+						'Aggregations to compute, e.g. [{"op": "count", "alias": "total"}] or '
+						'[{"op": "sum", "field": "grand_total", "alias": "revenue"}]. Defaults to count.'
+					),
+					"items": {
+						"type": "object",
+						"properties": {
+							"op": {
+								"type": "string",
+								"enum": ["count", "sum", "avg", "min", "max", "count_distinct"],
+							},
+							"field": {"type": "string"},
+							"alias": {"type": "string"},
+						},
+						"required": ["op"],
+					},
+				},
+				"group_by": {
+					"type": "string",
+					"description": "Optional field name (or comma-separated fields) to group by, e.g. 'company' or 'company, status'.",
+				},
+				"date_field": {
+					"type": "string",
+					"description": "Optional Date/Datetime field for time-series bucketing (e.g. posting_date, creation).",
+				},
+				"date_granularity": {
+					"type": "string",
+					"enum": ["year", "quarter", "month", "day"],
+				},
+				"filters": {
+					"type": "array",
+					"description": 'Frappe filters, e.g. [["docstatus", "=", "1"], ["posting_date", "between", ["2025-01-01", "2025-12-31"]]]',
+					"items": {"type": "array", "items": {"type": "string"}},
+				},
+				"or_filters": {
+					"type": "array",
+					"items": {"type": "array", "items": {"type": "string"}},
+				},
+				"order_by": {"type": "string", "description": "Order by a metric alias or group field, e.g. 'total desc' or 'month asc'."},
+				"limit": {"type": "integer"},
+			},
+			"required": ["doctype"],
+		},
+	},
+	{
 		"name": "query",
 		"description": (
 			"List or rank documents with Desk filters (same engine as list views). "
 			"Use posting_date between for a calendar year, e.g. [\"2023-01-01\", \"2023-12-31\"]. "
-			"Submitted invoices use docstatus=1. Link columns look like customer.customer_name. "
-			"Aggregates (sum/count) need group_by. Always set order_by and a small limit for rankings. "
-			"Who holds a role: query Has Role with role and parenttype User (parent is the user). "
+			"Submitted transactions use docstatus=1. Link columns look like customer.customer_name. "
+			"Supports aggregates with aliases (e.g. 'count(name) as total') and start offset for pagination. "
+			"For exact counts/sums/breakdowns/trends, prefer the aggregate tool. "
+			"Who holds a role: query Has Role with role and parenttype User (parent is the user)."
 		),
 		"parameters": {
 			"type": "object",
@@ -73,6 +155,7 @@ SCHEMAS = [
 				},
 				"group_by": {"type": "string"},
 				"order_by": {"type": "string"},
+				"start": {"type": "integer", "description": "Pagination offset (0-based)."},
 				"limit": {"type": "integer"},
 			},
 			"required": ["doctype"],
@@ -80,14 +163,18 @@ SCHEMAS = [
 	},
 	{
 		"name": "get_doc",
-		"description": "Load one document the user can read. Password fields are stripped.",
+		"description": (
+			"Load one document (or a Single DocType without name) the user can read. "
+			"Pass optional fields list on huge documents to fetch only specific fields or child tables."
+		),
 		"parameters": {
 			"type": "object",
 			"properties": {
 				"doctype": {"type": "string"},
-				"name": {"type": "string"},
+				"name": {"type": "string", "description": "Document name (optional for Single DocTypes)."},
+				"fields": {"type": "array", "items": {"type": "string"}},
 			},
-			"required": ["doctype", "name"],
+			"required": ["doctype"],
 		},
 	},
 	{
@@ -102,15 +189,14 @@ SCHEMAS = [
 	{
 		"name": "run_report",
 		"description": (
-			"Run a Query Report the user is allowed to run (P&L, Trial Balance, General Ledger, stock). "
-			"Cannot draw charts. Account DocType has no live balances — use Trial Balance or P&L. "
+			"Run any permitted Query or Script Report (P&L, Trial Balance, General Ledger, stock, or custom app reports). "
+			"Call discover(kind='report') if unsure of the exact report name. "
 			"Profit and Loss / Balance Sheet filters: company, filter_based_on "
 			"('Fiscal Year' or 'Date Range'), from_fiscal_year and to_fiscal_year "
-			"(Fiscal Year names like 2026-2027) or period_start_date and period_end_date, periodicity Yearly. "
+			"or period_start_date and period_end_date, periodicity Yearly. "
 			"Trial Balance: company, fiscal_year, from_date, to_date. "
 			"General Ledger: company, from_date, to_date. "
-			"Sales Analytics reports on Sales Order, not invoices. "
-			"If the report fails, read filters_used and hint, fix keys, and retry."
+			"If a report fails, read filters_used, expected_filters, and hint, fix keys, and retry."
 		),
 		"parameters": {
 			"type": "object",
@@ -124,8 +210,10 @@ SCHEMAS = [
 ]
 
 HANDLERS = {
+	"discover": discover.run,
 	"get_meta": get_meta.run,
 	"search": search.run,
+	"aggregate": aggregate.run,
 	"query": query.run,
 	"get_doc": get_doc.run,
 	"get_me": get_me.run,
@@ -186,11 +274,37 @@ def _cap(payload: dict) -> dict:
 	if len(raw) <= MAX_RESULT_CHARS:
 		return payload
 	if isinstance(payload.get("rows"), list):
-		payload = dict(payload)
-		payload["rows"] = payload["rows"][:10]
-		payload["truncated"] = True
-		payload["note"] = "Result truncated."
-		raw = json.dumps(payload, default=str)
-		if len(raw) <= MAX_RESULT_CHARS:
-			return payload
+		for cap_n in (20, 10, 5):
+			slim = dict(payload)
+			slim["rows"] = payload["rows"][:cap_n]
+			slim["truncated"] = True
+			slim["note"] = "Result truncated to fit context."
+			if len(json.dumps(slim, default=str)) <= MAX_RESULT_CHARS:
+				return slim
+	if isinstance(payload.get("fields"), list):
+		for cap_n in (80, 40):
+			slim = dict(payload)
+			slim["fields"] = payload["fields"][:cap_n]
+			slim["truncated"] = True
+			slim["note"] = "Field list truncated. Pass search='<keyword>' to locate other fields."
+			if len(json.dumps(slim, default=str)) <= MAX_RESULT_CHARS:
+				return slim
+	if isinstance(payload.get("doc"), dict):
+		slim = dict(payload)
+		doc = {}
+		for k, v in payload["doc"].items():
+			if isinstance(v, list):
+				doc[k] = v[:5]
+				if len(v) > 5:
+					doc[f"_{k}_total"] = len(v)
+					doc[f"_{k}_truncated"] = True
+			elif isinstance(v, str) and len(v) > 400:
+				doc[k] = v[:400] + "…"
+			else:
+				doc[k] = v
+		slim["doc"] = doc
+		slim["truncated"] = True
+		slim["note"] = "Large fields/tables trimmed. Pass fields=[...] to inspect specific fields."
+		if len(json.dumps(slim, default=str)) <= MAX_RESULT_CHARS:
+			return slim
 	return {"error": "too_large", "message": "Tool result was too large."}
