@@ -46,9 +46,16 @@ def _from_payload(raw) -> list[dict]:
 	doc = data.get("doc")
 	if isinstance(doc, dict):
 		_add(out, doc.get("name") or data.get("name"), data.get("desk_path") or doc.get("desk_path"))
+	group_fields = data.get("group_by") if isinstance(data.get("group_by"), list) else []
 	for row in data.get("rows") or data.get("results") or []:
 		if isinstance(row, dict):
-			_add(out, row.get("name") or row.get("value"), row.get("desk_path"))
+			label = row.get("name") or row.get("value")
+			if not label and row.get("desk_path"):
+				for gf in group_fields:
+					if row.get(gf):
+						label = row.get(gf)
+						break
+			_add(out, label, row.get("desk_path"))
 	return out
 
 

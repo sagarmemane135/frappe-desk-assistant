@@ -111,7 +111,7 @@ def iter_agent(
 			payload_json = json.dumps(payload, default=str)
 			tool_row = {
 				"tool_name": call.get("name") or "",
-				"tool_payload": payload_json[:4000],
+				"tool_payload": payload,
 			}
 			logged.append(tool_row)
 			if stream:

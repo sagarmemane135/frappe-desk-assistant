@@ -12,10 +12,13 @@ from desk_assistant.utils.security import SECRET_FIELDNAMES, is_secret_field
 
 DANGEROUS = re.compile(r";|--|/\*|\*/|\bunion\b|\bselect\b", re.I)
 IDENT = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
-AGG = re.compile(r"^(sum|count|avg|min|max)\(([A-Za-z][A-Za-z0-9_]*|\*)\)$", re.I)
+AGG = re.compile(
+	r"^(sum|count|avg|min|max)\((?:(distinct)\s+)?([A-Za-z][A-Za-z0-9_]*|\*)\)(?:\s+as\s+`?([A-Za-z][A-Za-z0-9_]*)`?)?$",
+	re.I,
+)
 LINKED = re.compile(r"^([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)$")
 ORDER = re.compile(
-	r"^`?(?:sum|count|avg|min|max)\([A-Za-z][A-Za-z0-9_]*\)`?$|^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)?$",
+	r"^`?(?:sum|count|avg|min|max)\((?:[A-Za-z][A-Za-z0-9_]*|\*)\)`?$|^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)?$",
 	re.I,
 )
 SYSTEM_FIELDS = frozenset(
@@ -67,17 +70,20 @@ def run(args: dict) -> dict:
 		return err
 
 	fields = _clean_fields(args.get("fields") or ["name"])[:MAX_QUERY_FIELDS]
-	group_by = _clean_ident(args.get("group_by"))
+	group_fields = _clean_group_by(args.get("group_by"))
+	group_by = ", ".join(group_fields) if group_fields else None
 	checked = _validate_fields(doctype, fields, group_by)
 	if checked.get("error"):
 		return checked
 	fields = checked["fields"]
-	if group_by:
+	if group_fields:
 		readable, _ = _readable_fields(doctype)
-		if group_by not in readable:
-			return _unknown_field(doctype, group_by)
+		for gf in group_fields:
+			if gf not in readable:
+				return _unknown_field(doctype, gf)
 
 	limit = min(max(1, _as_int(args.get("limit"), 10)), max_rows())
+	start = min(max(0, _as_int(args.get("start"), 0)), 5000)
 	filters, ferr = _sanitize_filters(doctype, args.get("filters"), "filters")
 	if ferr:
 		return ferr
@@ -94,6 +100,7 @@ def run(args: dict) -> dict:
 			or_filters=or_filters,
 			group_by=group_by,
 			order_by=order_by,
+			limit_start=start,
 			limit=limit + 1,
 			ignore_permissions=False,
 			user=frappe.session.user,
@@ -214,20 +221,37 @@ def _clean_ident(value) -> str | None:
 	return value
 
 
+def _clean_group_by(value) -> list[str]:
+	if not value:
+		return []
+	raw_items = value if isinstance(value, list) else str(value).split(",")
+	out = []
+	for item in raw_items:
+		ident = _clean_ident(item)
+		if ident and ident not in out:
+			out.append(ident)
+	return out[:4]
+
+
 def _clean_order(value) -> str | None:
 	value = str(value or "").strip()
 	if not value:
 		return None
 	if DANGEROUS.search(value):
 		return None
-	parts = value.split()
-	field = parts[0].strip("`")
-	direction = (parts[1] if len(parts) > 1 else "asc").lower()
-	if direction not in ("asc", "desc"):
-		return None
-	if not ORDER.match(field):
-		return None
-	return f"{field} {direction}"
+	clauses = []
+	for chunk in value.split(",")[:3]:
+		parts = chunk.strip().split()
+		if not parts:
+			continue
+		field = parts[0].strip("`")
+		direction = (parts[1] if len(parts) > 1 else "asc").lower()
+		if direction not in ("asc", "desc"):
+			return None
+		if not ORDER.match(field):
+			return None
+		clauses.append(f"{field} {direction}")
+	return ", ".join(clauses) if clauses else None
 
 
 def _validate_fields(doctype: str, fields: list[str], group_by: str | None) -> dict:
@@ -239,10 +263,15 @@ def _validate_fields(doctype: str, fields: list[str], group_by: str | None) -> d
 			return {"error": "invalid_field", "field": field}
 		agg = AGG.match(field)
 		if agg:
-			inner = agg.group(2)
+			fn, distinct_kw, inner, alias = agg.group(1).lower(), agg.group(2), agg.group(3), agg.group(4)
+			if distinct_kw and fn != "count":
+				return {"error": "invalid_field", "field": field}
 			if inner != "*" and inner not in names:
 				return {"error": "invalid_field", "field": field}
-			clean.append(field)
+			if distinct_kw and inner == "*":
+				return {"error": "invalid_field", "field": field}
+			expr = f"{fn}(distinct {inner})" if distinct_kw else f"{fn}({inner})"
+			clean.append(f"{expr} as `{alias}`" if alias else expr)
 			continue
 		linked = LINKED.match(field)
 		if linked:
