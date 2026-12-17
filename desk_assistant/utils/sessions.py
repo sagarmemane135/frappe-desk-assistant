@@ -9,6 +9,7 @@ from frappe.utils import add_days, cint, now_datetime
 
 from desk_assistant.permissions import user_is_assistant_manager
 from desk_assistant.utils.citations import from_session_messages
+from desk_assistant.utils.images import load_session_image
 
 HISTORY_CAP = 20
 CONTENT_CAP = 8000
@@ -33,7 +34,7 @@ def history_for_model(session: str) -> list[dict]:
 	_session_meta(session)
 	rows = frappe.db.sql(
 		"""
-		SELECT role, content
+		SELECT role, content, tool_payload
 		FROM `tabAI Chat Message`
 		WHERE parent = %s AND parenttype = 'AI Chat Session' AND role IN ('user', 'assistant')
 		ORDER BY idx DESC
@@ -44,18 +45,48 @@ def history_for_model(session: str) -> list[dict]:
 	)
 	rows.reverse()
 	out = []
-	for r in rows:
+	# Attach image bytes for up to the 2 most recent user image turns so follow-ups can reference them.
+	image_turns_budget = 2
+	image_indices: set[int] = set()
+	for pos in range(len(rows) - 1, -1, -1):
+		if image_turns_budget <= 0:
+			break
+		if rows[pos].get("role") == "user" and _user_image_refs(rows[pos].get("tool_payload")):
+			image_indices.add(pos)
+			image_turns_budget -= 1
+	for pos, r in enumerate(rows):
 		content = (r.get("content") or "").strip()[:CONTENT_CAP]
-		if content:
-			out.append({"role": r.get("role"), "content": content})
+		imgs = []
+		if pos in image_indices:
+			for ref in _user_image_refs(r.get("tool_payload")):
+				loaded = load_session_image(
+					session,
+					ref.get("file_url") or "",
+					fallback_name=ref.get("name") or "image",
+					fallback_mime=ref.get("mime_type") or "image/png",
+				)
+				if loaded:
+					imgs.append(loaded)
+		if content or imgs:
+			item: dict = {"role": r.get("role"), "content": content}
+			if imgs:
+				item["images"] = imgs
+			out.append(item)
 	return out
 
 
-def append_user_message(session: str, user_text: str) -> int:
+def append_user_message(
+	session: str,
+	user_text: str,
+	image_refs: list[dict] | None = None,
+) -> int:
 	"""O(1) direct row append so user prompts survive aborts without loading full history."""
+	row: dict = {"role": "user", "content": (user_text or "")[:STORE_CAP]}
+	if image_refs:
+		row["tool_payload"] = {"images": image_refs}
 	idxs = _append_rows(
 		session,
-		[{"role": "user", "content": (user_text or "")[:STORE_CAP]}],
+		[row],
 		title_candidate=user_text,
 	)
 	if not frappe.flags.in_test:
@@ -145,8 +176,12 @@ def append_turn(
 	provider: str = "",
 	model: str = "",
 	tool_rows: list[dict] | None = None,
+	image_refs: list[dict] | None = None,
 ) -> int:
-	rows = [{"role": "user", "content": (user_text or "")[:STORE_CAP]}]
+	user_row: dict = {"role": "user", "content": (user_text or "")[:STORE_CAP]}
+	if image_refs:
+		user_row["tool_payload"] = {"images": image_refs}
+	rows = [user_row]
 	rows.extend(_format_tool_rows(tool_rows))
 	rows.append({"role": "assistant", "content": (assistant_text or "")[:STORE_CAP]})
 	idxs = _append_rows(
@@ -186,12 +221,12 @@ def public_session(
 
 	rows = frappe.db.sql(
 		f"""
-		SELECT idx, role, content
+		SELECT idx, role, content, tool_payload
 		FROM `tabAI Chat Message`
 		WHERE parent = %s
 		  AND parenttype = 'AI Chat Session'
 		  AND role IN ('user', 'assistant')
-		  AND TRIM(COALESCE(content, '')) != ''
+		  AND (TRIM(COALESCE(content, '')) != '' OR tool_payload IS NOT NULL)
 		  {idx_clause}
 		ORDER BY idx DESC
 		LIMIT %s
@@ -203,7 +238,44 @@ def public_session(
 	rows = rows[:cap]
 	rows.reverse()
 	oldest_idx = rows[0]["idx"] if rows else None
-	messages = [{"idx": r["idx"], "role": r["role"], "content": r["content"] or ""} for r in rows]
+	newest_idx = rows[-1]["idx"] if rows else None
+	messages = []
+	for r in rows:
+		item = {"idx": r["idx"], "role": r["role"], "content": r["content"] or ""}
+		if r["role"] == "user":
+			refs = _user_image_refs(r.get("tool_payload"))
+			if refs:
+				item["images"] = refs
+		messages.append(item)
+
+	if oldest_idx is not None and newest_idx is not None:
+		window_tools = frappe.db.sql(
+			"""
+			SELECT idx, tool_name, content, tool_payload
+			FROM `tabAI Chat Message`
+			WHERE parent = %s
+			  AND parenttype = 'AI Chat Session'
+			  AND role = 'tool'
+			  AND idx >= %s
+			  AND idx <= %s
+			ORDER BY idx ASC
+			""",
+			(session, max(1, oldest_idx - 25), newest_idx),
+			as_dict=True,
+		)
+		if window_tools:
+			prev_msg_idx = 0
+			for msg in messages:
+				cur_idx = cint(msg["idx"])
+				if msg["role"] == "assistant":
+					turn_traces = [
+						_trace_from_db_row(tr)
+						for tr in window_tools
+						if prev_msg_idx < cint(tr["idx"]) < cur_idx
+					]
+					if turn_traces:
+						msg["tools"] = turn_traces
+				prev_msg_idx = cur_idx
 
 	tool_rows = frappe.db.sql(
 		"""
@@ -276,6 +348,16 @@ def clean_old_sessions(days: int = 180, batch_size: int = 500) -> int:
 			"AI Chat Message",
 			filters={"parent": ("in", names), "parenttype": "AI Chat Session"},
 		)
+		old_files = frappe.get_all(
+			"File",
+			filters={"attached_to_doctype": "AI Chat Session", "attached_to_name": ("in", names)},
+			pluck="name",
+		)
+		for fname in old_files:
+			try:
+				frappe.delete_doc("File", fname, ignore_permissions=True, force=True)
+			except Exception:
+				pass
 		frappe.db.delete("AI Chat Session", filters={"name": ("in", names)})
 		total += len(names)
 		if not frappe.flags.in_test:
@@ -370,7 +452,9 @@ def _format_tool_rows(tool_rows: list[dict] | None) -> list[dict]:
 	out = []
 	for row in tool_rows or []:
 		raw = row.get("tool_payload") or row.get("content") or ""
-		payload = _as_json(raw)
+		payload = dict(_as_json(raw))
+		if isinstance(row.get("trace"), dict):
+			payload["_trace"] = row["trace"]
 		summary = (row.get("summary") or "").strip()
 		if not summary:
 			summary = _tool_summary(row.get("tool_name") or row.get("name") or "", payload)
@@ -383,6 +467,32 @@ def _format_tool_rows(tool_rows: list[dict] | None) -> list[dict]:
 			}
 		)
 	return out
+
+
+def _trace_from_db_row(row: dict) -> dict:
+	payload = _as_json(row.get("tool_payload"))
+	saved = payload.get("_trace") if isinstance(payload, dict) else None
+	if isinstance(saved, dict) and saved.get("tool"):
+		return {
+			"id": str(saved.get("id") or f"tool_{row.get('idx')}"),
+			"tool": str(saved.get("tool") or row.get("tool_name") or "tool"),
+			"label": str(saved.get("label") or saved.get("tool") or row.get("tool_name") or "tool"),
+			"args": saved.get("args") if isinstance(saved.get("args"), dict) else {},
+			"summary": str(saved.get("summary") or row.get("content") or ""),
+			"duration_ms": cint(saved.get("duration_ms")),
+			"error": str(saved.get("error") or ""),
+		}
+	tool_name = str(row.get("tool_name") or "tool")
+	err = str(payload.get("error") or "") if isinstance(payload, dict) else ""
+	return {
+		"id": f"tool_{row.get('idx')}",
+		"tool": tool_name,
+		"label": tool_name,
+		"args": {},
+		"summary": str(row.get("content") or ""),
+		"duration_ms": 0,
+		"error": err,
+	}
 
 
 def _tool_summary(tool_name: str, payload: dict) -> str:
@@ -409,6 +519,17 @@ def _serialize_tool_payload(raw) -> str | None:
 		return dumped
 	compact: dict = {"_truncated": True}
 	if isinstance(data, dict):
+		if isinstance(data.get("_trace"), dict):
+			trace = data["_trace"]
+			compact["_trace"] = {
+				"id": str(trace.get("id") or "")[:80],
+				"tool": str(trace.get("tool") or "")[:80],
+				"label": str(trace.get("label") or "")[:140],
+				"args": trace.get("args") if isinstance(trace.get("args"), dict) else {},
+				"summary": str(trace.get("summary") or "")[:200],
+				"duration_ms": cint(trace.get("duration_ms")),
+				"error": str(trace.get("error") or "")[:120],
+			}
 		for key in ("doctype", "name", "desk_path", "report", "error"):
 			val = data.get(key)
 			if val:
@@ -426,7 +547,32 @@ def _serialize_tool_payload(raw) -> str | None:
 	dumped = json.dumps(compact, default=str)
 	if len(dumped) <= TOOL_PAYLOAD_CAP:
 		return dumped
-	return json.dumps({"_truncated": True, "doctype": compact.get("doctype", "")})
+	minimal = {"_truncated": True, "doctype": compact.get("doctype", "")}
+	if "_trace" in compact:
+		t = dict(compact["_trace"])
+		t["args"] = {}
+		minimal["_trace"] = t
+	return json.dumps(minimal, default=str)
+
+
+def _user_image_refs(raw) -> list[dict]:
+	data = _as_json(raw)
+	if not isinstance(data, dict):
+		return []
+	imgs = data.get("images")
+	if not isinstance(imgs, list):
+		return []
+	out = []
+	for item in imgs:
+		if isinstance(item, dict) and item.get("file_url"):
+			out.append(
+				{
+					"file_url": str(item["file_url"]),
+					"mime_type": str(item.get("mime_type") or "image/png"),
+					"name": str(item.get("name") or "image"),
+				}
+			)
+	return out
 
 
 def _as_json(raw):

@@ -168,11 +168,19 @@ def _contents(messages: list[dict]) -> list[dict]:
 				parts.append(part)
 			out.append({"role": "model", "parts": parts or [{"text": ""}]})
 		elif role == "user":
-			part = {"text": item.get("content") or ""}
+			parts = []
+			for img in item.get("images") or []:
+				mime = img.get("mime_type") or "image/png"
+				data = img.get("data") or ""
+				if data:
+					parts.append({"inlineData": {"mimeType": mime, "data": data}})
+			text_val = item.get("content") or ""
+			if text_val or not parts:
+				parts.append({"text": text_val})
 			if out and out[-1].get("role") == "user":
-				out[-1]["parts"].append(part)
+				out[-1]["parts"].extend(parts)
 			else:
-				out.append({"role": "user", "parts": [part]})
+				out.append({"role": "user", "parts": parts})
 	flush()
 	if not out:
 		raise ProviderError(_("Type a message."))

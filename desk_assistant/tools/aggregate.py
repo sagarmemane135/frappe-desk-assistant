@@ -231,8 +231,17 @@ def _parse_metrics(doctype: str, raw, readable: set[str]) -> tuple[list[str], li
 			expr = "count(name)"
 			default_alias = "count"
 		else:
-			if not field or not IDENT.match(field) or field not in readable:
-				return [], [], _unknown_field(doctype, field or "(missing field)")
+			if not field:
+				return [], [], {
+					"error": "invalid_field",
+					"field": "(missing field)",
+					"message": (
+						"Each metric must use exact keys 'op', 'field', and 'alias' — "
+						'e.g. {"op": "count_distinct", "field": "parent", "alias": "total"}.'
+					),
+				}
+			if not IDENT.match(field) or field not in readable:
+				return [], [], _unknown_field(doctype, field)
 			if op == "count_distinct":
 				expr = f"count(distinct `{field}`)"
 				default_alias = f"distinct_{field}"

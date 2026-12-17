@@ -6,6 +6,7 @@
  "editable_grid": 1,
  "field_order": [
   "enabled",
+  "erp_only",
   "limits_section",
   "max_rows",
   "max_tool_rounds",
@@ -27,6 +28,13 @@
    "fieldname": "enabled",
    "fieldtype": "Check",
    "label": "Enabled"
+  },
+  {
+   "default": "1",
+   "description": "When checked, the assistant answers only questions related to this ERP/Frappe workspace, its data, reports, attached documents, and workplace tasks — politely declining unrelated general chat or coding tutorials.",
+   "fieldname": "erp_only",
+   "fieldtype": "Check",
+   "label": "Restrict to ERP & Work Tasks"
   },
   {
    "fieldname": "limits_section",

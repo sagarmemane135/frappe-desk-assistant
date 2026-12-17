@@ -144,6 +144,24 @@ def _openai_messages(messages: list[dict]) -> list[dict]:
 			continue
 		if role not in ("user", "assistant", "system"):
 			continue
+		images = item.get("images") if role == "user" else None
+		if images:
+			parts = []
+			text_val = item.get("content") or ""
+			if text_val:
+				parts.append({"type": "text", "text": text_val})
+			for img in images:
+				mime = img.get("mime_type") or "image/png"
+				data = img.get("data") or ""
+				if data:
+					parts.append(
+						{
+							"type": "image_url",
+							"image_url": {"url": f"data:{mime};base64,{data}"},
+						}
+					)
+			out.append({"role": "user", "content": parts or text_val})
+			continue
 		msg = {"role": role, "content": item.get("content") or ""}
 		if role == "assistant" and item.get("tool_calls"):
 			msg["tool_calls"] = [

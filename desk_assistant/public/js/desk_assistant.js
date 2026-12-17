@@ -35,11 +35,22 @@ desk_assistant.ICONS = {
 	shield: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
 	chart: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="1"/><rect x="13" y="6" width="3" height="11" rx="1"/></svg>',
 	layers: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg>',
-	settings: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
-	help: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-	wide: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 8 3 12 7 16"/><polyline points="17 8 21 12 17 16"/><line x1="3" y1="12" x2="21" y2="12"/></svg>',
-	collapse: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
+	settings: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+	help: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+	wide: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 8 3 12 7 16"/><polyline points="17 8 21 12 17 16"/><line x1="3" y1="12" x2="21" y2="12"/></svg>',
+	collapse: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
+	plus: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+	image: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',
+	send: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>',
+	stop: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>',
+	chevron: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
+	close: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+	alert: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
 };
+
+desk_assistant._pending_images = [];
+desk_assistant.MAX_IMAGES = 4;
+desk_assistant.MAX_IMAGE_DIM = 1600;
 
 desk_assistant.boot = function () {
 	return frappe.boot.desk_assistant || { enabled: false };
@@ -368,12 +379,18 @@ desk_assistant.inject = function (width, collapsed) {
 		<div id="desk-assistant-panel" class="desk-assistant-panel" aria-label="${__("Desk Assistant")}">
 			<div class="desk-assistant-handle" title="${__("Resize")}"></div>
 			<div class="desk-assistant-header">
-				<div class="desk-assistant-title">${__("Assistant")}</div>
+				<div class="desk-assistant-brand">
+					<span class="desk-assistant-brand-ico" aria-hidden="true">${desk_assistant.ICONS.sparkles}</span>
+					<div class="desk-assistant-title">${__("Assistant")}</div>
+				</div>
 				<div class="desk-assistant-meta" title="${frappe.utils.escape_html(meta)}">${frappe.utils.escape_html(meta)}</div>
-				<button type="button" class="btn btn-default btn-xs da-header-btn da-wide" title="${__("Wide")}" aria-pressed="false">${desk_assistant.ICONS.wide}</button>
-				<button type="button" class="btn btn-default btn-xs da-header-btn da-help" title="${__("Quick Guide")}">${desk_assistant.ICONS.help}</button>
-				<button type="button" class="btn btn-default btn-xs da-header-btn da-settings" title="${__("Your AI settings")}">${desk_assistant.ICONS.settings}</button>
-				<button type="button" class="btn btn-default btn-xs da-header-btn da-collapse" title="${__("Collapse")}">${desk_assistant.ICONS.collapse}</button>
+				<div class="desk-assistant-header-actions">
+					<button type="button" class="da-icon-btn da-clear" title="${__("New chat")}" aria-label="${__("New chat")}">${desk_assistant.ICONS.plus}</button>
+					<button type="button" class="da-icon-btn da-wide" title="${__("Wide")}" aria-label="${__("Wide")}" aria-pressed="false">${desk_assistant.ICONS.wide}</button>
+					<button type="button" class="da-icon-btn da-help" title="${__("Quick Guide")}" aria-label="${__("Quick Guide")}">${desk_assistant.ICONS.help}</button>
+					<button type="button" class="da-icon-btn da-settings" title="${__("Your AI settings")}" aria-label="${__("Your AI settings")}">${desk_assistant.ICONS.settings}</button>
+					<button type="button" class="da-icon-btn da-collapse" title="${__("Collapse")}" aria-label="${__("Collapse")}">${desk_assistant.ICONS.collapse}</button>
+				</div>
 			</div>
 			<div class="desk-assistant-context" id="desk-assistant-context"></div>
 			<div class="desk-assistant-settings" id="desk-assistant-settings" hidden>
@@ -410,12 +427,16 @@ desk_assistant.inject = function (width, collapsed) {
 				${desk_assistant.empty_state_html()}
 			</div>
 			<div class="desk-assistant-footer">
-				<textarea id="desk-assistant-input" rows="2" placeholder="${__("Ask about invoices, stock, customers…")}"></textarea>
-				<div class="desk-assistant-footer-actions">
-					<span class="da-footer-hint">${__("Enter to send")}</span>
-					<button type="button" class="btn btn-default btn-sm da-clear">${__("New")}</button>
-					<button type="button" class="btn btn-default btn-sm da-stop" hidden>${__("Stop")}</button>
-					<button type="button" class="btn btn-primary btn-sm da-send">${__("Send")}</button>
+				<div class="desk-assistant-composer" id="desk-assistant-composer">
+					<div class="da-image-previews" id="da-image-previews" hidden></div>
+					<textarea id="desk-assistant-input" rows="2" placeholder="${__("Ask anything or paste an image…")}"></textarea>
+					<div class="desk-assistant-footer-actions">
+						<input id="da-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+						<button type="button" class="da-icon-btn da-attach-image" title="${__("Attach image (or paste/drop)")}" aria-label="${__("Attach image")}">${desk_assistant.ICONS.image}</button>
+						<span class="da-footer-hint">${__("Enter to send")}</span>
+						<button type="button" class="da-composer-stop da-stop" title="${__("Stop generating")}" aria-label="${__("Stop")}" hidden>${desk_assistant.ICONS.stop}</button>
+						<button type="button" class="da-composer-send da-send" title="${__("Send")}" aria-label="${__("Send")}">${desk_assistant.ICONS.send}</button>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -579,46 +600,57 @@ desk_assistant.escape_regex = function (text) {
 	return String(text || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 };
 
-desk_assistant.DESK_PATH_TAIL = "\\(\\s*\\/(?:desk|app)\\/[^\\)]+\\)";
+desk_assistant.DESK_PATH_TAIL = "\\(\\s*\\/(?:desk|app)\\/[^\\)\\n]+\\)";
 
 desk_assistant.linkify_docs = function (text) {
 	let out = String(text || "");
 	out = out.replace(
-		/\*\*([^*]+)\*\*\s*\(\s*(\/(?:desk|app)\/[^)]+)\)/g,
+		/\*\*([^*\n]+)\*\*\s*\(\s*(\/(?:desk|app)\/[^)\n]+)\)/g,
 		"**[$1]($2)**"
 	);
 	out = out.replace(
-		/\[([^\]]+)\]\((\/(?:desk|app)\/[^)]+)\)\s*\(\s*\/(?:desk|app)\/[^)]+\)/g,
+		/\[([^\]\n]+)\]\((\/(?:desk|app)\/[^)\n]+)\)\s*\(\s*\/(?:desk|app)\/[^)\n]+\)/g,
 		"[$1]($2)"
 	);
-	const names = Object.keys(desk_assistant._doc_links || {}).sort(function (a, b) {
-		return b.length - a.length;
-	});
-	names.forEach(function (name) {
-		const path = desk_assistant._doc_links[name];
-		if (!path || out.indexOf(name) === -1) {
-			return;
-		}
-		const esc = desk_assistant.escape_regex(name);
-		const re = new RegExp(
-			"\\[" +
-				esc +
-				"\\]\\([^\\)]+\\)(?:\\s*" +
-				desk_assistant.DESK_PATH_TAIL +
-				")?" +
-				"|" +
-				esc +
-				"(?:\\s*" +
-				desk_assistant.DESK_PATH_TAIL +
-				")?",
-			"g"
-		);
-		out = out.replace(re, function () {
-			return "[" + name + "](" + path + ")";
+	const links = desk_assistant._doc_links || {};
+	const names = Object.keys(links)
+		.filter(function (name) {
+			return name && links[name] && out.indexOf(name) !== -1;
+		})
+		.sort(function (a, b) {
+			return b.length - a.length;
 		});
-	});
+	if (!names.length) {
+		return out;
+	}
+	const combined = new RegExp(
+		"(" +
+			names
+				.map(function (name) {
+					return desk_assistant.escape_regex(name);
+				})
+				.join("|") +
+			")(?:" +
+			"\\s*" +
+			desk_assistant.DESK_PATH_TAIL +
+			")?",
+		"g"
+	);
+	const protected_re =
+		/(\[[^\]\n]+\]\([^)\n]+\)|`[^`\n]+`|\/(?:desk|app)\/[A-Za-z0-9._~\-/%]+|https?:\/\/[^\s)\n]+)/g;
+	const parts = out.split(protected_re);
+	for (let i = 0; i < parts.length; i += 2) {
+		if (!parts[i]) {
+			continue;
+		}
+		parts[i] = parts[i].replace(combined, function (_m, matched_name) {
+			const path = links[matched_name];
+			return path ? "[" + matched_name + "](" + path + ")" : _m;
+		});
+	}
+	out = parts.join("");
 	out = out.replace(
-		/\[([^\]]+)\]\((\/(?:desk|app)\/[^)]+)\)\s*\(\s*\/(?:desk|app)\/[^)]+\)/g,
+		/\[([^\]\n]+)\]\((\/(?:desk|app)\/[^)\n]+)\)\s*\(\s*\/(?:desk|app)\/[^)\n]+\)/g,
 		"[$1]($2)"
 	);
 	return out;
@@ -695,7 +727,7 @@ desk_assistant.format_inline = function (text) {
 	let html = desk_assistant.escape_html(text);
 	html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
 	html = html.replace(
-		/\[([^\]]+)\]\(\s*<?(\/(?:desk|app)\/[^)>]+|https?:\/\/[^)\s]+)>?\s*\)/g,
+		/\[([^\]\n]+)\]\(\s*<?(\/(?:desk|app)\/[^)>\n]+|https?:\/\/[^)\s\n]+)>?\s*\)/g,
 		function (_m, label, href) {
 			return desk_assistant.doc_anchor(href.trim(), label);
 		}
@@ -703,8 +735,8 @@ desk_assistant.format_inline = function (text) {
 	html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 	html = html.replace(/__(.+?)__/g, "<strong>$1</strong>");
 	html = html.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
-	html = html.replace(/\s*\(\s*\/(?:desk|app)\/[^)]+\)/g, "");
-	html = html.replace(/\(\s*<a class="desk-assistant-doc-link"[^>]*>[^<]*<\/a>\s*\)/g, "");
+	html = html.replace(/\s*\(\s*\/(?:desk|app)\/[^)\n]+\)/g, "");
+	html = html.replace(/\(\s*<a class="desk-assistant-doc-link"[^>]*>[^<\n]*<\/a>\s*\)/g, "");
 	html = html.replace(/(^|[^"'>])(\/(?:desk|app)\/[A-Za-z0-9._~\-/%]+)/g, function (_m, prefix, path) {
 		return prefix + desk_assistant.doc_anchor(path);
 	});
@@ -1368,13 +1400,39 @@ desk_assistant.make_copy_icon_btn = function (text, extra_cls) {
 
 desk_assistant.paint_user = function ($el, text, opts) {
 	const body = text || "";
+	const images = ((opts && opts.images) || []).slice();
 	$el.removeClass("is-editing");
 	$el.attr("data-raw-text", body);
+	$el.data("da-images", images);
 	if (opts && opts.idx) {
 		$el.attr("data-idx", opts.idx);
 	}
 	$el.empty();
-	$("<div>").addClass("da-user-pill").text(body).appendTo($el);
+	if (images.length) {
+		const $imgs = $('<div class="da-user-images">');
+		images.forEach(function (img) {
+			const src =
+				img.preview_url ||
+				img.file_url ||
+				(img.data ? "data:" + (img.mime_type || "image/png") + ";base64," + img.data : "");
+			if (!src) {
+				return;
+			}
+			$("<img>")
+				.addClass("da-user-thumb")
+				.attr("src", src)
+				.attr("alt", img.name || __("Attached image"))
+				.attr("title", img.name || __("Click to view"))
+				.on("click", function () {
+					desk_assistant.preview_image(src, img.name || __("Image"));
+				})
+				.appendTo($imgs);
+		});
+		$el.append($imgs);
+	}
+	if (body) {
+		$("<div>").addClass("da-user-pill").text(body).appendTo($el);
+	}
 	const $bar = $('<div class="da-user-actions">');
 	$bar.append(desk_assistant.make_copy_icon_btn(body, "da-user-copy"));
 	$("<button type='button'>")
@@ -1404,15 +1462,220 @@ desk_assistant.paint_user = function ($el, text, opts) {
 	$el.append($bar);
 };
 
+desk_assistant.preview_image = function (src, title) {
+	if (!(window.frappe && frappe.ui && frappe.ui.Dialog)) {
+		return;
+	}
+	const d = new frappe.ui.Dialog({
+		title: title || __("Image"),
+		size: "large",
+		fields: [{ fieldtype: "HTML", fieldname: "img_html" }],
+	});
+	const $img = $("<img>")
+		.attr("src", src)
+		.attr("alt", title || "")
+		.css({ maxWidth: "100%", maxHeight: "75vh", display: "block", margin: "0 auto", borderRadius: "8px" });
+	d.fields_dict.img_html.$wrapper.empty().append($img);
+	d.show();
+};
+
+desk_assistant.render_tool_drawer = function ($el, tools, opts) {
+	const list = Array.isArray(tools) ? tools : [];
+	const running = !!(opts && opts.running);
+	const $existing = $el.find("> .da-tool-drawer");
+	const was_open = $existing.length && $existing.attr("data-open") === "1";
+	if (!list.length) {
+		$existing.remove();
+		return;
+	}
+	let total_ms = 0;
+	let active_step = null;
+	let err_count = 0;
+	list.forEach(function (step) {
+		if (step.duration_ms) {
+			total_ms += Number(step.duration_ms) || 0;
+		}
+		if (step.running) {
+			active_step = step;
+		}
+		if (step.error) {
+			err_count += 1;
+		}
+	});
+
+	let heading = "";
+	if (active_step || running) {
+		heading = active_step
+			? __("Running {0}…", [active_step.label || active_step.tool || "tool"])
+			: __("Running tools…");
+	} else {
+		const count_label =
+			list.length === 1 ? __("Used 1 tool") : __("Used {0} tools", [String(list.length)]);
+		const dur_label = total_ms > 0 ? " · " + (total_ms >= 1000 ? (total_ms / 1000).toFixed(1) + "s" : total_ms + "ms") : "";
+		heading = count_label + dur_label;
+	}
+
+	const $drawer = $('<div class="da-tool-drawer">').attr("data-open", was_open ? "1" : "0");
+	if (was_open) {
+		$drawer.addClass("is-open");
+	}
+	if (active_step || running) {
+		$drawer.addClass("is-running");
+	}
+
+	const $toggle = $('<button type="button" class="da-tool-toggle">')
+		.attr("aria-expanded", was_open ? "true" : "false")
+		.append($('<span class="da-tool-chevron">').html(desk_assistant.ICONS.chevron))
+		.append(
+			$('<span class="da-tool-state-ico">').html(
+				active_step || running
+					? '<span class="da-tool-spinner"></span>'
+					: err_count && err_count === list.length
+					? desk_assistant.ICONS.alert
+					: desk_assistant.ICONS.check
+			)
+		)
+		.append($('<span class="da-tool-heading">').text(heading));
+
+	const $list = $('<div class="da-tool-list">');
+	if (!was_open) {
+		$list.attr("hidden", true);
+	}
+
+	list.forEach(function (step) {
+		const has_args = step.args && Object.keys(step.args).length > 0;
+		const $step = $('<div class="da-tool-step">');
+		if (step.running) {
+			$step.addClass("is-running");
+		} else if (step.error) {
+			$step.addClass("is-error");
+		}
+		const $head = $('<button type="button" class="da-tool-step-head">');
+		$head.append(
+			$('<span class="da-tool-step-ico">').html(
+				step.running
+					? '<span class="da-tool-spinner"></span>'
+					: step.error
+					? desk_assistant.ICONS.alert
+					: desk_assistant.ICONS.check
+			)
+		);
+		$head.append(
+			$('<span class="da-tool-step-label">')
+				.text(step.label || step.tool || "tool")
+				.attr("title", step.label || step.tool || "")
+		);
+		const meta_parts = [];
+		if (step.running) {
+			meta_parts.push(__("running"));
+		} else {
+			if (step.summary) {
+				meta_parts.push(step.summary);
+			}
+			if (step.duration_ms) {
+				meta_parts.push(step.duration_ms + "ms");
+			}
+		}
+		if (meta_parts.length) {
+			$head.append($('<span class="da-tool-step-meta">').text(meta_parts.join(" · ")));
+		}
+		$step.append($head);
+
+		if (has_args || step.summary) {
+			const $detail = $('<div class="da-tool-step-detail" hidden>');
+			if (has_args) {
+				$detail.append($('<div class="da-tool-detail-k">').text(__("Arguments")));
+				$detail.append(
+					$('<pre class="da-tool-detail-pre">').text(JSON.stringify(step.args, null, 2))
+				);
+			}
+			if (step.summary && !step.running) {
+				$detail.append($('<div class="da-tool-detail-k">').text(__("Result")));
+				$detail.append($('<div class="da-tool-detail-val">').text(step.summary));
+			}
+			$head.addClass("is-expandable").on("click", function (e) {
+				e.preventDefault();
+				const hidden = $detail.is("[hidden]");
+				if (hidden) {
+					$detail.removeAttr("hidden");
+					$step.addClass("is-expanded");
+				} else {
+					$detail.attr("hidden", true);
+					$step.removeClass("is-expanded");
+				}
+			});
+			$step.append($detail);
+		} else {
+			$head.prop("disabled", true);
+		}
+		$list.append($step);
+	});
+
+	$toggle.on("click", function (e) {
+		e.preventDefault();
+		const open = $drawer.attr("data-open") === "1";
+		const next = !open;
+		$drawer.attr("data-open", next ? "1" : "0").toggleClass("is-open", next);
+		$toggle.attr("aria-expanded", next ? "true" : "false");
+		if (next) {
+			$list.removeAttr("hidden");
+		} else {
+			$list.attr("hidden", true);
+		}
+	});
+
+	$drawer.append($toggle).append($list);
+	if ($existing.length) {
+		$existing.replaceWith($drawer);
+	} else {
+		$el.prepend($drawer);
+	}
+};
+
 desk_assistant.edit_user_bubble = function ($el) {
 	if (desk_assistant._busy || !$el || !$el.length || $el.hasClass("is-editing")) {
 		return;
 	}
 	const raw = desk_assistant.prompt_for_bubble($el);
 	const idx = $el.attr("data-idx") || "";
+	const orig_images = ($el.data("da-images") || []).slice();
+	const edit_images = orig_images.slice();
 	$el.addClass("is-editing").empty();
 
 	const $editor = $('<div class="da-user-editor">');
+	const $img_bar = $('<div class="da-image-previews">');
+	const render_edit_images = function () {
+		$img_bar.empty();
+		if (!edit_images.length) {
+			$img_bar.attr("hidden", true);
+			return;
+		}
+		$img_bar.removeAttr("hidden");
+		edit_images.forEach(function (img, i) {
+			const src =
+				img.preview_url ||
+				img.file_url ||
+				(img.data ? "data:" + (img.mime_type || "image/png") + ";base64," + img.data : "");
+			if (!src) {
+				return;
+			}
+			const $chip = $('<div class="da-img-chip">');
+			$("<img>").attr("src", src).attr("alt", img.name || __("Image")).appendTo($chip);
+			$('<button type="button" class="da-img-remove">')
+				.html(desk_assistant.ICONS.close)
+				.attr("title", __("Remove image"))
+				.on("click", function (e) {
+					e.preventDefault();
+					edit_images.splice(i, 1);
+					render_edit_images();
+				})
+				.appendTo($chip);
+			$img_bar.append($chip);
+		});
+	};
+	render_edit_images();
+	$editor.append($img_bar);
+
 	const $ta = $('<textarea class="da-user-edit-input" rows="2">')
 		.val(raw)
 		.attr("placeholder", __("Edit your message…"));
@@ -1426,13 +1689,13 @@ desk_assistant.edit_user_bubble = function ($el) {
 	};
 	const submit = function () {
 		const next = ($ta.val() || "").trim();
-		if (!next) {
+		if (!next && !edit_images.length) {
 			return;
 		}
-		desk_assistant.retry_user_bubble($el, next);
+		desk_assistant.retry_user_bubble($el, next, edit_images);
 	};
 	const cancel = function () {
-		desk_assistant.paint_user($el, raw, { idx: idx });
+		desk_assistant.paint_user($el, raw, { idx: idx, images: orig_images });
 	};
 	$ta.on("input", auto_size).on("keydown", function (e) {
 		if (e.key === "Enter" && !e.shiftKey) {
@@ -1474,21 +1737,25 @@ desk_assistant.edit_user_bubble = function ($el) {
 	}
 };
 
-desk_assistant.retry_user_bubble = function ($el, next_text) {
+desk_assistant.retry_user_bubble = function ($el, next_text, next_images) {
 	if (desk_assistant._busy || !$el || !$el.length) {
 		return;
 	}
+	const images = next_images != null ? next_images.slice() : ($el.data("da-images") || []).slice();
 	const prompt = (
 		next_text != null ? String(next_text) : desk_assistant.prompt_for_bubble($el)
 	).trim();
-	if (!prompt) {
+	if (!prompt && !images.length) {
 		return;
 	}
 	const from_idx = parseInt($el.attr("data-idx") || "0", 10) || 0;
 	$el.nextAll(".desk-assistant-bubble").remove();
-	desk_assistant.paint_user($el, prompt, { idx: from_idx || undefined });
+	desk_assistant.paint_user($el, prompt, { idx: from_idx || undefined, images: images });
 	desk_assistant._$active_user = $el;
 	const opts = from_idx > 0 ? { from_idx: from_idx } : { retry: true };
+	if (images.length) {
+		opts.images = images;
+	}
 	if (window.fetch) {
 		desk_assistant.send_stream(prompt, opts);
 	} else {
@@ -1557,7 +1824,11 @@ desk_assistant.paint_assistant = function ($el, text, opts) {
 	if (opts && opts.prompt) {
 		$el.attr("data-prompt", opts.prompt);
 	}
-	$el.html(desk_assistant.format_reply(body));
+	$el.empty();
+	if (opts && opts.tools && opts.tools.length) {
+		desk_assistant.render_tool_drawer($el, opts.tools, { running: false });
+	}
+	$("<div>").addClass("desk-assistant-stream-body").html(desk_assistant.format_reply(body)).appendTo($el);
 	desk_assistant.add_message_actions($el, body, opts);
 	desk_assistant.schedule_charts();
 };
@@ -1593,8 +1864,8 @@ desk_assistant.schedule_scroll = function () {
 
 desk_assistant.set_busy = function (busy) {
 	desk_assistant._busy = !!busy;
-	$(".da-send").prop("disabled", !!busy);
-	$(".desk-assistant-retry, .da-user-edit, .da-user-retry").prop("disabled", !!busy);
+	$(".da-send").prop("hidden", !!busy).prop("disabled", !!busy);
+	$(".desk-assistant-retry, .da-user-edit, .da-user-retry, .da-attach-image").prop("disabled", !!busy);
 	$(".da-stop").prop("hidden", !busy);
 	$("#desk-assistant-input").prop("disabled", !!busy);
 };
@@ -1652,20 +1923,16 @@ desk_assistant.type_slice_len = function (q) {
 	if (!q) {
 		return 0;
 	}
-	const cap = q.length > 800 ? 28 : q.length > 280 ? 14 : 8;
+	// Calm, smooth reading pace (~80-130 chars/sec) that adapts gently for long tables.
+	const cap = q.length > 1400 ? 10 : q.length > 600 ? 6 : q.length > 220 ? 4 : 2;
 	if (q.length <= cap) {
 		return q.length;
 	}
 	const ws = q.match(/^\s+/);
 	if (ws) {
-		return Math.min(ws[0].length, 4);
+		return Math.min(ws[0].length, 2);
 	}
-	const word = q.match(new RegExp("^[^\\s]{1," + cap + "}"));
-	let n = word ? word[0].length : cap;
-	if (q.charAt(n) === " ") {
-		n += 1;
-	}
-	return n;
+	return cap;
 };
 
 desk_assistant.render_stream_body = function () {
@@ -1703,7 +1970,7 @@ desk_assistant.pump_type = function () {
 		desk_assistant._type_queue = q.slice(n);
 		desk_assistant._stream_text += q.slice(0, n);
 		desk_assistant.render_stream_body();
-		const delay = q.length > 400 ? 8 : 16;
+		const delay = q.length > 1200 ? 20 : q.length > 400 ? 26 : 32;
 		desk_assistant._type_timer = setTimeout(tick, delay);
 	};
 	tick();
@@ -1732,7 +1999,9 @@ desk_assistant.finish_typed = function () {
 		});
 		desk_assistant.refresh_header();
 	}
-	desk_assistant.finish_stream_bubble(finish.text || desk_assistant._stream_text || "");
+	desk_assistant.finish_stream_bubble(finish.text || desk_assistant._stream_text || "", {
+		tools: finish.tools || desk_assistant._stream_tools || [],
+	});
 	desk_assistant.end_busy();
 };
 
@@ -1740,11 +2009,12 @@ desk_assistant.begin_stream_bubble = function (prompt) {
 	desk_assistant.reset_typewriter();
 	desk_assistant.clear_empty();
 	desk_assistant._stream_text = "";
+	desk_assistant._stream_tools = [];
 	const $el = $("<div>").addClass("desk-assistant-bubble assistant is-streaming");
 	if (prompt) {
 		$el.attr("data-prompt", prompt);
 	}
-	$el.append($("<div>").addClass("desk-assistant-status").hide());
+	$el.append($("<div>").addClass("desk-assistant-status").text(__("Thinking…")));
 	$el.append($("<div>").addClass("desk-assistant-stream-body"));
 	$el.appendTo("#desk-assistant-messages");
 	desk_assistant._$stream = $el;
@@ -1755,14 +2025,25 @@ desk_assistant.finish_stream_bubble = function (text, opts) {
 	desk_assistant.reset_typewriter();
 	const $el = desk_assistant._$stream;
 	desk_assistant._$stream = null;
+	const tools = (opts && opts.tools) || desk_assistant._stream_tools || [];
+	desk_assistant._stream_tools = [];
 	if (!$el || !$el.length) {
 		if (text) {
-			desk_assistant.append_bubble("assistant", text, opts);
+			desk_assistant.append_bubble("assistant", text, Object.assign({}, opts, { tools: tools }));
 		}
 		return;
 	}
 	$el.removeClass("is-streaming");
 	$el.find(".desk-assistant-status").remove();
+	if (tools.length) {
+		desk_assistant.render_tool_drawer(
+			$el,
+			tools.map(function (t) {
+				return Object.assign({}, t, { running: false });
+			}),
+			{ running: false }
+		);
+	}
 	const body = text != null ? text : desk_assistant._stream_text || "";
 	$el.find(".desk-assistant-stream-body").html(desk_assistant.format_reply(body));
 	desk_assistant.add_message_actions($el, body, opts);
@@ -1776,12 +2057,85 @@ desk_assistant.apply_stream_event = function (event) {
 	}
 	if (event.type === "session" && event.session) {
 		desk_assistant.session = event.session;
-		if (event.user_idx && desk_assistant._$active_user && desk_assistant._$active_user.length) {
-			desk_assistant._$active_user.attr("data-idx", event.user_idx);
+		if (desk_assistant._$active_user && desk_assistant._$active_user.length) {
+			if (event.user_idx) {
+				desk_assistant._$active_user.attr("data-idx", event.user_idx);
+			}
+			if (Array.isArray(event.user_images) && event.user_images.length) {
+				desk_assistant.sync_user_image_urls(desk_assistant._$active_user, event.user_images);
+			}
 		}
 		return;
 	}
+	if (event.type === "tool_start") {
+		desk_assistant.reset_typewriter();
+		if (!desk_assistant._$stream) {
+			desk_assistant.begin_stream_bubble();
+		}
+		desk_assistant._stream_text = "";
+		desk_assistant._$stream.find(".desk-assistant-stream-body").empty();
+		desk_assistant._$stream.find(".desk-assistant-status").hide();
+		desk_assistant._stream_tools = desk_assistant._stream_tools || [];
+		desk_assistant._stream_tools.push({
+			id: event.id || "tool_" + desk_assistant._stream_tools.length,
+			tool: event.tool || "tool",
+			label: event.label || event.tool || "tool",
+			args: event.args || {},
+			summary: "",
+			duration_ms: 0,
+			error: "",
+			running: true,
+		});
+		desk_assistant.render_tool_drawer(desk_assistant._$stream, desk_assistant._stream_tools, {
+			running: true,
+		});
+		desk_assistant.scroll_messages();
+		return;
+	}
+	if (event.type === "tool_end") {
+		if (!desk_assistant._$stream) {
+			return;
+		}
+		desk_assistant._stream_tools = desk_assistant._stream_tools || [];
+		let matched = false;
+		for (let i = desk_assistant._stream_tools.length - 1; i >= 0; i--) {
+			const row = desk_assistant._stream_tools[i];
+			if (row.id === event.id || (row.running && row.tool === event.tool)) {
+				row.running = false;
+				row.label = event.label || row.label;
+				row.args = event.args || row.args;
+				row.summary = event.summary || "";
+				row.duration_ms = event.duration_ms || 0;
+				row.error = event.error || "";
+				matched = true;
+				break;
+			}
+		}
+		if (!matched) {
+			desk_assistant._stream_tools.push({
+				id: event.id || "tool_" + desk_assistant._stream_tools.length,
+				tool: event.tool || "tool",
+				label: event.label || event.tool || "tool",
+				args: event.args || {},
+				summary: event.summary || "",
+				duration_ms: event.duration_ms || 0,
+				error: event.error || "",
+				running: false,
+			});
+		}
+		const still_running = desk_assistant._stream_tools.some(function (r) {
+			return r.running;
+		});
+		desk_assistant.render_tool_drawer(desk_assistant._$stream, desk_assistant._stream_tools, {
+			running: still_running,
+		});
+		desk_assistant.scroll_messages();
+		return;
+	}
 	if (event.type === "status") {
+		if (desk_assistant._stream_tools && desk_assistant._stream_tools.length) {
+			return;
+		}
 		desk_assistant.reset_typewriter();
 		if (!desk_assistant._$stream) {
 			desk_assistant.begin_stream_bubble();
@@ -1809,6 +2163,7 @@ desk_assistant.apply_stream_event = function (event) {
 			session: event.session,
 			provider: event.provider,
 			model: event.model,
+			tools: event.tools || desk_assistant._stream_tools || [],
 		};
 		desk_assistant.pump_type();
 		return;
@@ -1817,9 +2172,141 @@ desk_assistant.apply_stream_event = function (event) {
 		desk_assistant.reset_typewriter();
 		desk_assistant.finish_stream_bubble(
 			event.message || __("Could not send. Check your key in User AI Settings."),
-			{ is_error: true }
+			{ is_error: true, tools: desk_assistant._stream_tools || [] }
 		);
 	}
+};
+
+desk_assistant.render_image_previews = function () {
+	const $bar = $("#da-image-previews");
+	if (!$bar.length) {
+		return;
+	}
+	const list = desk_assistant._pending_images || [];
+	$bar.empty();
+	if (!list.length) {
+		$bar.attr("hidden", true);
+		return;
+	}
+	$bar.removeAttr("hidden");
+	list.forEach(function (img, idx) {
+		const $chip = $('<div class="da-img-chip">');
+		$("<img>")
+			.attr("src", img.preview_url)
+			.attr("alt", img.name || __("Image"))
+			.attr("title", img.name || "")
+			.appendTo($chip);
+		$('<button type="button" class="da-img-remove">')
+			.html(desk_assistant.ICONS.close)
+			.attr("title", __("Remove image"))
+			.attr("aria-label", __("Remove image"))
+			.on("click", function (e) {
+				e.preventDefault();
+				desk_assistant._pending_images.splice(idx, 1);
+				desk_assistant.render_image_previews();
+			})
+			.appendTo($chip);
+		$bar.append($chip);
+	});
+};
+
+desk_assistant.read_image_file = function (file) {
+	return new Promise(function (resolve, reject) {
+		const allowed = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+		const mime = (file && file.type ? file.type : "").toLowerCase();
+		if (allowed.indexOf(mime) === -1) {
+			reject(new Error(__("Only PNG, JPEG, WEBP, and GIF images are supported.")));
+			return;
+		}
+		const reader = new FileReader();
+		reader.onerror = function () {
+			reject(new Error(__("Could not read image file.")));
+		};
+		reader.onload = function () {
+			const data_url = String(reader.result || "");
+			if (mime === "image/gif") {
+				const b64 = data_url.split(",")[1] || "";
+				if (b64.length > 2.6 * 1024 * 1024) {
+					reject(new Error(__("GIF image must be under 2 MB.")));
+					return;
+				}
+				resolve({
+					name: file.name || "image.gif",
+					mime_type: "image/gif",
+					data: b64,
+					preview_url: data_url,
+				});
+				return;
+			}
+			const img = new Image();
+			img.onerror = function () {
+				reject(new Error(__("Invalid image file.")));
+			};
+			img.onload = function () {
+				try {
+					const max_dim = desk_assistant.MAX_IMAGE_DIM || 1600;
+					let w = img.naturalWidth || img.width;
+					let h = img.naturalHeight || img.height;
+					if (w > max_dim || h > max_dim) {
+						const scale = Math.min(max_dim / w, max_dim / h);
+						w = Math.max(1, Math.round(w * scale));
+						h = Math.max(1, Math.round(h * scale));
+					}
+					const canvas = document.createElement("canvas");
+					canvas.width = w;
+					canvas.height = h;
+					const ctx = canvas.getContext("2d");
+					ctx.drawImage(img, 0, 0, w, h);
+					const out_mime = mime === "image/png" && file.size < 600 * 1024 ? "image/png" : "image/jpeg";
+					const out_url = canvas.toDataURL(out_mime, 0.86);
+					const b64 = out_url.split(",")[1] || "";
+					resolve({
+						name: file.name || "screenshot.jpg",
+						mime_type: out_mime,
+						data: b64,
+						preview_url: out_url,
+					});
+				} catch (err) {
+					reject(err);
+				}
+			};
+			img.src = data_url;
+		};
+		reader.readAsDataURL(file);
+	});
+};
+
+desk_assistant.add_image_files = function (file_list) {
+	const files = Array.prototype.slice.call(file_list || []).filter(function (f) {
+		return f && f.type && f.type.indexOf("image/") === 0;
+	});
+	if (!files.length) {
+		return;
+	}
+	const slots = Math.max(0, desk_assistant.MAX_IMAGES - (desk_assistant._pending_images || []).length);
+	if (!slots) {
+		frappe.show_alert({
+			message: __("You can attach up to {0} images per message.", [desk_assistant.MAX_IMAGES]),
+			indicator: "orange",
+		});
+		return;
+	}
+	files.slice(0, slots).forEach(function (file) {
+		desk_assistant
+			.read_image_file(file)
+			.then(function (item) {
+				if ((desk_assistant._pending_images || []).length < desk_assistant.MAX_IMAGES) {
+					desk_assistant._pending_images.push(item);
+					desk_assistant.render_image_previews();
+				}
+			})
+			.catch(function (err) {
+				frappe.show_alert({
+					message: (err && err.message) || __("Could not attach image."),
+					indicator: "orange",
+				});
+			});
+	});
 };
 
 desk_assistant.send = function () {
@@ -1828,21 +2315,69 @@ desk_assistant.send = function () {
 	}
 	const $input = $("#desk-assistant-input");
 	const text = ($input.val() || "").trim();
-	if (!text) {
+	const images = (desk_assistant._pending_images || []).slice();
+	if (!text && !images.length) {
 		return;
 	}
 	$input.val("");
-	desk_assistant._$active_user = desk_assistant.append_bubble("user", text);
-	if (window.fetch) {
-		desk_assistant.send_stream(text);
-	} else {
-		desk_assistant.send_full(text);
+	if ($input[0]) {
+		$input[0].style.height = "auto";
 	}
+	desk_assistant._pending_images = [];
+	desk_assistant.render_image_previews();
+	desk_assistant._$active_user = desk_assistant.append_bubble("user", text, { images: images });
+	const opts = images.length ? { images: images } : {};
+	if (window.fetch) {
+		desk_assistant.send_stream(text, opts);
+	} else {
+		desk_assistant.send_full(text, opts);
+	}
+};
+
+desk_assistant.sync_user_image_urls = function ($el, refs) {
+	if (!$el || !$el.length || !Array.isArray(refs) || !refs.length) {
+		return;
+	}
+	const current = ($el.data("da-images") || []).slice();
+	const merged = refs.map(function (ref, i) {
+		const prev = current[i] || {};
+		return {
+			name: ref.name || prev.name || "image",
+			mime_type: ref.mime_type || prev.mime_type || "image/png",
+			file_url: ref.file_url || prev.file_url || "",
+			preview_url: prev.preview_url || ref.file_url || "",
+			data: prev.data || "",
+		};
+	});
+	$el.data("da-images", merged);
+};
+
+desk_assistant.serialize_images_payload = function (images) {
+	if (!images || !images.length) {
+		return "";
+	}
+	return JSON.stringify(
+		images.map(function (img) {
+			if (img.file_url) {
+				return {
+					name: img.name || "image",
+					mime_type: img.mime_type || "image/png",
+					file_url: img.file_url,
+				};
+			}
+			return {
+				name: img.name || "image",
+				mime_type: img.mime_type || "image/png",
+				data: img.data || "",
+			};
+		})
+	);
 };
 
 desk_assistant.send_full = function (text, opts) {
 	const retry = !!(opts && opts.retry);
 	const from_idx = (opts && opts.from_idx) || 0;
+	const images_json = desk_assistant.serialize_images_payload(opts && opts.images);
 	desk_assistant.set_busy(true);
 	frappe.call({
 		method: "desk_assistant.api.chat.send",
@@ -1852,6 +2387,7 @@ desk_assistant.send_full = function (text, opts) {
 			context: JSON.stringify(desk_assistant.get_context()),
 			retry: retry ? 1 : 0,
 			from_idx: from_idx,
+			images: images_json,
 		},
 		callback: function (r) {
 			const msg = (r.message && r.message.message) || __("No reply from the model.");
@@ -1860,14 +2396,21 @@ desk_assistant.send_full = function (text, opts) {
 			}
 			if (
 				r.message &&
-				r.message.user_idx &&
 				desk_assistant._$active_user &&
 				desk_assistant._$active_user.length
 			) {
-				desk_assistant._$active_user.attr("data-idx", r.message.user_idx);
+				if (r.message.user_idx) {
+					desk_assistant._$active_user.attr("data-idx", r.message.user_idx);
+				}
+				if (Array.isArray(r.message.user_images) && r.message.user_images.length) {
+					desk_assistant.sync_user_image_urls(desk_assistant._$active_user, r.message.user_images);
+				}
 			}
 			desk_assistant.merge_citations(r.message && r.message.citations);
-			desk_assistant.append_bubble("assistant", msg, { prompt: text });
+			desk_assistant.append_bubble("assistant", msg, {
+				prompt: text,
+				tools: (r.message && r.message.tools) || [],
+			});
 			if (r.message && (r.message.provider || r.message.model)) {
 				frappe.boot.desk_assistant = Object.assign({}, desk_assistant.boot(), {
 					provider: r.message.provider || desk_assistant.boot().provider,
@@ -1892,6 +2435,8 @@ desk_assistant.send_full = function (text, opts) {
 desk_assistant.send_stream = function (text, opts) {
 	const retry = !!(opts && opts.retry);
 	const from_idx = (opts && opts.from_idx) || 0;
+	const images = (opts && opts.images) || [];
+	const images_json = desk_assistant.serialize_images_payload(images);
 	desk_assistant.set_busy(true);
 	desk_assistant.begin_stream_bubble(text);
 	const controller = new AbortController();
@@ -1901,6 +2446,9 @@ desk_assistant.send_stream = function (text, opts) {
 	body.set("message", text);
 	body.set("session", desk_assistant.session || "");
 	body.set("context", JSON.stringify(desk_assistant.get_context()));
+	if (images_json) {
+		body.set("images", images_json);
+	}
 	if (from_idx > 0) {
 		body.set("from_idx", String(from_idx));
 	} else if (retry) {
@@ -1947,7 +2495,7 @@ desk_assistant.send_stream = function (text, opts) {
 			}
 			if (err && err._fallback) {
 				fallback = true;
-				desk_assistant.send_full(text, { retry: retry, from_idx: from_idx });
+				desk_assistant.send_full(text, { retry: retry, from_idx: from_idx, images: images });
 				return;
 			}
 			const msg =
@@ -2073,9 +2621,12 @@ desk_assistant.load_earlier_messages = function () {
 			rows.forEach(function (row) {
 				const $el = $("<div>").addClass("desk-assistant-bubble " + row.role);
 				if (row.role === "assistant") {
-					desk_assistant.paint_assistant($el, row.content || "");
+					desk_assistant.paint_assistant($el, row.content || "", { tools: row.tools || [] });
 				} else {
-					desk_assistant.paint_user($el, row.content || "", { idx: row.idx });
+					desk_assistant.paint_user($el, row.content || "", {
+						idx: row.idx,
+						images: row.images || [],
+					});
 				}
 				frag.appendChild($el[0]);
 			});
@@ -2109,7 +2660,11 @@ desk_assistant.apply_session = function (data) {
 	$("#desk-assistant-messages").empty();
 	desk_assistant.render_load_more();
 	rows.forEach(function (row) {
-		desk_assistant.append_bubble(row.role, row.content || "", { idx: row.idx });
+		desk_assistant.append_bubble(row.role, row.content || "", {
+			idx: row.idx,
+			tools: row.tools || [],
+			images: row.images || [],
+		});
 	});
 	desk_assistant.schedule_charts(true);
 	desk_assistant.schedule_scroll();
@@ -2509,6 +3064,37 @@ desk_assistant.bind = function () {
 	$panel.find(".da-send").on("click", function () {
 		desk_assistant.send();
 	});
+	$panel.find(".da-attach-image").on("click", function () {
+		if (!desk_assistant._busy) {
+			$("#da-image-input").trigger("click");
+		}
+	});
+	$("#da-image-input").on("change", function () {
+		if (this.files && this.files.length) {
+			desk_assistant.add_image_files(this.files);
+		}
+		this.value = "";
+	});
+	$("#desk-assistant-composer")
+		.on("dragover dragenter", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			$(this).addClass("is-dragover");
+		})
+		.on("dragleave dragend", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			$(this).removeClass("is-dragover");
+		})
+		.on("drop", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			$(this).removeClass("is-dragover");
+			const dt = e.originalEvent && e.originalEvent.dataTransfer;
+			if (dt && dt.files && dt.files.length && !desk_assistant._busy) {
+				desk_assistant.add_image_files(dt.files);
+			}
+		});
 	$("#desk-assistant-input")
 		.on("keydown", function (e) {
 			if (e.key === "Enter" && !e.shiftKey) {
@@ -2516,9 +3102,29 @@ desk_assistant.bind = function () {
 				desk_assistant.send();
 			}
 		})
+		.on("paste", function (e) {
+			const clip = e.originalEvent && e.originalEvent.clipboardData;
+			if (!clip || !clip.items || desk_assistant._busy) {
+				return;
+			}
+			const imgs = [];
+			for (let i = 0; i < clip.items.length; i++) {
+				const item = clip.items[i];
+				if (item && item.kind === "file" && item.type && item.type.indexOf("image/") === 0) {
+					const file = item.getAsFile();
+					if (file) {
+						imgs.push(file);
+					}
+				}
+			}
+			if (imgs.length) {
+				e.preventDefault();
+				desk_assistant.add_image_files(imgs);
+			}
+		})
 		.on("input", function () {
 			this.style.height = "auto";
-			this.style.height = Math.min(140, Math.max(54, this.scrollHeight)) + "px";
+			this.style.height = Math.min(150, Math.max(44, this.scrollHeight)) + "px";
 		});
 
 	desk_assistant.bind_resize($panel.find(".desk-assistant-handle"));

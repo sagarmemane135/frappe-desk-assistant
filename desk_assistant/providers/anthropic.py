@@ -150,7 +150,27 @@ def _anthropic_messages(messages: list[dict]) -> list[dict]:
 			out.append({"role": "assistant", "content": content or (item.get("content") or "")})
 		elif role == "user":
 			text = item.get("content") or ""
-			if out and out[-1].get("role") == "user" and isinstance(out[-1].get("content"), str):
+			images = item.get("images") or []
+			if images:
+				blocks = []
+				for img in images:
+					mime = img.get("mime_type") or "image/png"
+					data = img.get("data") or ""
+					if data:
+						blocks.append(
+							{
+								"type": "image",
+								"source": {
+									"type": "base64",
+									"media_type": mime,
+									"data": data,
+								},
+							}
+						)
+				if text:
+					blocks.append({"type": "text", "text": text})
+				out.append({"role": "user", "content": blocks or text})
+			elif out and out[-1].get("role") == "user" and isinstance(out[-1].get("content"), str):
 				out[-1]["content"] = f"{out[-1]['content']}\n\n{text}".strip()
 			else:
 				out.append({"role": "user", "content": text})

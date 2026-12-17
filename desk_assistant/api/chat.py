@@ -11,6 +11,7 @@ from werkzeug.wrappers import Response
 
 from desk_assistant.utils.agent import iter_agent, run_agent
 from desk_assistant.utils.citations import from_tool_rows
+from desk_assistant.utils.images import image_note, parse_images, save_session_images
 from desk_assistant.utils.language import language_lock, resolve_reply_language, with_user_lock
 from desk_assistant.permissions import (
 	assert_can_use_assistant,
@@ -71,43 +72,52 @@ def send(
 	retry: int | str | None = None,
 	truncate_from_idx_val: int | str | None = None,
 	from_idx: int | str | None = None,
+	images: str | list | None = None,
 ) -> dict:
 	assert_can_use_assistant()
 	text = (message or "").strip()
-	if not text:
-		frappe.throw(_("Type a message."))
 	session_name = ensure_session(session)
+	imgs = parse_images(images, session=session_name)
+	if not text and not imgs:
+		frappe.throw(_("Type a message or attach an image."))
+	prompt_text = text or _("Analyze the attached image(s).")
+	image_refs = save_session_images(session_name, imgs) if imgs else []
+	stored_text = text or image_note(imgs)
 	cut = cint(from_idx or truncate_from_idx_val)
 	if cut > 0:
 		truncate_from_idx(session_name, cut)
 	elif cint(retry):
-		pop_last_turn(session_name, expected_user_text=text)
+		pop_last_turn(session_name, expected_user_text=stored_text)
 	history = history_for_model(session_name)
-	language = resolve_reply_language(text, history)
+	language = resolve_reply_language(prompt_text, history)
 	reply = _complete(
-		with_user_lock(text, language),
+		with_user_lock(prompt_text, language),
 		context,
 		history=history,
 		session=session_name,
 		language=language,
+		images=imgs,
 	)
 	user_idx = append_turn(
 		session_name,
-		text,
+		stored_text,
 		reply["text"],
 		provider=reply["provider"],
 		model=reply["model"],
 		tool_rows=reply.get("tool_rows"),
+		image_refs=image_refs,
 	)
 	return {
 		"ok": True,
 		"error": None,
 		"session": session_name,
 		"user_idx": user_idx,
+		"user_images": image_refs,
 		"provider": reply["provider"],
 		"model": reply["model"],
 		"message": reply["text"],
 		"citations": from_tool_rows(reply.get("tool_rows")),
+		"tools": reply.get("tools") or [],
 	}
 
 
@@ -119,12 +129,11 @@ def stream(
 	context: str | None = None,
 	retry: int | str | None = None,
 	from_idx: int | str | None = None,
+	images: str | list | None = None,
 ):
-	"""NDJSON token stream. Tool rounds emit status; the final answer emits delta lines."""
+	"""NDJSON token stream. Tool rounds emit tool_start/tool_end; final answer emits delta lines."""
 	assert_can_use_assistant()
 	text = (message or "").strip()
-	if not text:
-		frappe.throw(_("Type a message."))
 	if not _acquire_stream_lock():
 		frappe.throw(
 			_("Another assistant reply is already in progress. Wait for it to finish or click Stop."),
@@ -132,21 +141,34 @@ def stream(
 		)
 	try:
 		session_name = ensure_session(session)
+		imgs = parse_images(images, session=session_name)
+		if not text and not imgs:
+			frappe.throw(_("Type a message or attach an image."))
+		prompt_text = text or _("Analyze the attached image(s).")
+		image_refs = save_session_images(session_name, imgs) if imgs else []
+		stored_text = text or image_note(imgs)
 		cut = cint(from_idx)
 		if cut > 0:
 			truncate_from_idx(session_name, cut)
 		elif cint(retry):
-			pop_last_turn(session_name, expected_user_text=text)
+			pop_last_turn(session_name, expected_user_text=stored_text)
 		history = history_for_model(session_name)
-		language = resolve_reply_language(text, history)
-		model_text = with_user_lock(text, language)
-		user_idx = append_user_message(session_name, text)
+		language = resolve_reply_language(prompt_text, history)
+		model_text = with_user_lock(prompt_text, language)
+		user_idx = append_user_message(session_name, stored_text, image_refs=image_refs)
 	except Exception:
 		_release_stream_lock()
 		raise
 
 	def generate():
-		yield _ndjson({"type": "session", "session": session_name, "user_idx": user_idx})
+		yield _ndjson(
+			{
+				"type": "session",
+				"session": session_name,
+				"user_idx": user_idx,
+				"user_images": image_refs,
+			}
+		)
 		turn_finished = False
 		accumulated_text = []
 		logged_tools = []
@@ -161,6 +183,7 @@ def stream(
 				history=history,
 				session=session_name,
 				stream=True,
+				images=imgs,
 			):
 				etype = event.get("type")
 				if etype == "tool_logged":
@@ -187,6 +210,7 @@ def stream(
 							"model": reply["model"],
 							"message": reply["text"],
 							"citations": from_tool_rows(reply.get("tool_rows") or logged_tools),
+							"tools": reply.get("tools") or [],
 						}
 					)
 				else:
@@ -341,6 +365,13 @@ def test_connection(settings_user: str | None = None, profile: str | None = None
 	}
 
 
+def _stored_user_text(text: str, images: list[dict]) -> str:
+	note = image_note(images)
+	if text and note:
+		return f"{text}\n{note}"
+	return text or note
+
+
 def _complete(
 	user_text: str,
 	context: str | None,
@@ -350,6 +381,7 @@ def _complete(
 	history: list | None = None,
 	session: str | None = None,
 	language: str | None = None,
+	images: list[dict] | None = None,
 ) -> dict:
 	try:
 		config = resolve_llm_config(user=user, require_key=True, profile_name=profile_name)
@@ -361,16 +393,22 @@ def _complete(
 				use_tools=True,
 				history=history,
 				session=session,
+				images=images,
 			)
 			text = result["text"]
 			tool_rows = result.get("tool_rows") or []
+			tools = result.get("tools") or []
 		else:
+			user_msg: dict = {"role": "user", "content": user_text}
+			if images:
+				user_msg["images"] = images
 			text = complete_chat(
 				config,
-				[{"role": "user", "content": user_text}],
+				[user_msg],
 				system=None,
 			).text
 			tool_rows = []
+			tools = []
 			result = {}
 	except ProviderError as exc:
 		frappe.throw(str(exc))
@@ -379,6 +417,7 @@ def _complete(
 		"model": config.model,
 		"text": text,
 		"tool_rows": tool_rows,
+		"tools": tools,
 	}
 
 
@@ -389,8 +428,28 @@ def _settings_user(settings_user: str | None) -> str:
 	return target
 
 
+ERP_ONLY_GUARDRAIL = (
+	"\nScope policy: You are strictly an ERP & Frappe workspace assistant. "
+	"Answer only questions about this site's ERP data, documents, reports, attached business images/files, "
+	"or directly related workplace tasks (such as explaining accounting/HR/school terms or drafting business "
+	"messages about records). Politely decline unrelated off-topic requests (general programming tutorials, "
+	"trivia, personal chat, or creative writing) in one brief sentence and invite the user to ask about their ERP data."
+)
+
+
+def _is_erp_only() -> bool:
+	if not frappe.db.exists("DocType", "AI Assistant Settings"):
+		return True
+	singles = frappe.db.get_singles_dict("AI Assistant Settings") or {}
+	if "erp_only" not in singles or singles.get("erp_only") in (None, ""):
+		return True
+	return bool(cint(singles.get("erp_only")))
+
+
 def _system_prompt(context: str | None, language: str | None = None) -> str:
 	prompt = SYSTEM_PROMPT
+	if _is_erp_only():
+		prompt += ERP_ONLY_GUARDRAIL
 	lock = language_lock(language)
 	if lock:
 		prompt = lock + prompt + lock
