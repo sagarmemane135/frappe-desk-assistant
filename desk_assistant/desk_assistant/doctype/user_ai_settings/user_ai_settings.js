@@ -46,6 +46,29 @@ frappe.ui.form.on("User AI Settings", {
 					},
 				});
 			});
+			const has_personal =
+				!!(frm.doc.provider || "").trim() ||
+				(frm.doc.profiles || []).some((row) => row.is_active);
+			if (frm.doc.user === frappe.session.user && has_personal) {
+				frm.add_custom_button(__("Use Site Default"), () => {
+					frappe.call({
+						method: "desk_assistant.api.sidebar.save_llm_settings",
+						args: { provider: "", model: "", base_url: "" },
+						freeze: true,
+						freeze_message: __("Switching to site default…"),
+						callback() {
+							frm.reload_doc();
+							if (window.desk_assistant && desk_assistant.sync_live_status) {
+								desk_assistant.sync_live_status(false);
+							}
+							frappe.show_alert({
+								message: __("Switched to site default provider."),
+								indicator: "green",
+							});
+						},
+					});
+				});
+			}
 		}
 		if (window.desk_assistant && desk_assistant.show_tutorial) {
 			frm.add_custom_button(__("Quick Guide"), () => {

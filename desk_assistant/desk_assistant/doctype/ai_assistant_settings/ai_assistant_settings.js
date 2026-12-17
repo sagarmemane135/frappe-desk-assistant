@@ -1,5 +1,18 @@
 frappe.ui.form.on("AI Assistant Settings", {
 	refresh(frm) {
+		frm.page.set_indicator(
+			frm.doc.enabled ? __("Enabled") : __("Disabled"),
+			frm.doc.enabled ? "green" : "orange"
+		);
+		if (frm.fields_dict.default_api_key && frm.doc.default_api_key) {
+			frm.set_df_property(
+				"default_api_key",
+				"description",
+				__(
+					"A site key is saved. Leave this field blank to keep it. Fetch models uses the saved key."
+				)
+			);
+		}
 		frm.set_intro(
 			__(
 				"Leave Allowed DocTypes empty so the assistant can ask about anything the user can already read in Desk (secrets stay blocked). Add rows only if you want a narrower AI than that user's Desk permissions."
@@ -14,6 +27,30 @@ frappe.ui.form.on("AI Assistant Settings", {
 				source: "site",
 			});
 		}
+		frm.add_custom_button(__("Test Connection"), () => {
+			if (frm.is_dirty()) {
+				frappe.show_alert({
+					message: __("Save changes before testing the site default connection."),
+					indicator: "orange",
+				});
+				return;
+			}
+			frappe.call({
+				method: "desk_assistant.api.chat.test_connection",
+				args: { use_site_default: 1 },
+				freeze: true,
+				freeze_message: __("Testing site default model…"),
+				callback(r) {
+					const msg = r.message || {};
+					const who = [msg.provider, msg.model].filter(Boolean).join(" · ");
+					const reply = msg.reply || __("Connected.");
+					frappe.show_alert({
+						message: who ? __("Site default ({0}): {1}", [who, reply]) : reply,
+						indicator: "green",
+					});
+				},
+			});
+		});
 		if (window.desk_assistant && desk_assistant.show_tutorial) {
 			frm.add_custom_button(__("Quick Guide"), () => {
 				desk_assistant.show_tutorial(true);

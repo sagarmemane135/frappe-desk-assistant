@@ -22,13 +22,18 @@ def resolve_llm_config(
 	user: str | None = None,
 	require_key: bool = True,
 	profile_name: str | None = None,
+	site_only: bool = False,
 ) -> LLMConfig:
 	"""User key → site default (only when provider and base_url match site default)."""
 	user = user or frappe.session.user
 	site = _site_defaults()
-	row = _user_row(user)
-	profile = _profile_row(user, profile_name) if profile_name else _active_profile(user)
-	if profile_name and not profile:
+	row = None if site_only else _user_row(user)
+	profile = (
+		None
+		if site_only
+		else (_profile_row(user, profile_name) if profile_name else _active_profile(user))
+	)
+	if not site_only and profile_name and not profile:
 		raise ProviderError(_("Saved provider not found."))
 
 	user_provider = (profile.get("provider") if profile else "") or (row.get("provider") if row else "") or ""
@@ -47,6 +52,8 @@ def resolve_llm_config(
 	base_url = user_base_url or (site.get("base_url") if same_provider_as_site else "") or ""
 
 	if not provider:
+		if site_only:
+			raise ProviderError(_("Set a Default Provider on AI Assistant Settings first."))
 		raise ProviderError(_("Set a provider on User AI Settings or AI Assistant Settings."))
 	if provider not in CHAT_PROVIDERS:
 		raise ProviderError(_("Provider {0} is not supported.").format(provider))
@@ -81,7 +88,7 @@ def resolve_llm_config(
 		except frappe.ValidationError as exc:
 			raise ProviderError(str(exc)) from None
 
-	user_key = _user_key(user, profile, row)
+	user_key = "" if site_only else _user_key(user, profile, row)
 	site_key = (
 		_password("AI Assistant Settings", "AI Assistant Settings", "default_api_key")
 		if using_site_endpoint

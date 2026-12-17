@@ -1,7 +1,7 @@
 {
  "app": "desk_assistant",
  "charts": [],
- "content": "[{\"id\":\"hdr-desk-assistant\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Desk Assistant</b></span>\",\"col\":12}},{\"id\":\"card-setup\",\"type\":\"card\",\"data\":{\"card_name\":\"Setup\",\"col\":4}},{\"id\":\"card-logs\",\"type\":\"card\",\"data\":{\"card_name\":\"Logs\",\"col\":4}}]",
+ "content": "[{\"id\":\"hdr-desk-assistant\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Desk Assistant</b></span>\",\"col\":12}},{\"id\":\"sc-site-settings\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"AI Assistant Settings\",\"col\":3}},{\"id\":\"sc-user-settings\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"User AI Settings\",\"col\":3}},{\"id\":\"sc-chat-sessions\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"AI Chat Session\",\"col\":3}},{\"id\":\"sc-audit-log\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"AI Assistant Audit Log\",\"col\":3}},{\"id\":\"sp-desk-assistant\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"card-setup\",\"type\":\"card\",\"data\":{\"card_name\":\"Setup\",\"col\":4}},{\"id\":\"card-logs\",\"type\":\"card\",\"data\":{\"card_name\":\"Logs\",\"col\":4}}]",
  "creation": "2026-08-22 06:00:00",
  "custom_blocks": [],
  "docstatus": 0,
@@ -94,6 +94,21 @@
   {
    "label": "AI Assistant Settings",
    "link_to": "AI Assistant Settings",
+   "type": "DocType"
+  },
+  {
+   "label": "User AI Settings",
+   "link_to": "User AI Settings",
+   "type": "DocType"
+  },
+  {
+   "label": "AI Chat Session",
+   "link_to": "AI Chat Session",
+   "type": "DocType"
+  },
+  {
+   "label": "AI Assistant Audit Log",
+   "link_to": "AI Assistant Audit Log",
    "type": "DocType"
   }
  ],

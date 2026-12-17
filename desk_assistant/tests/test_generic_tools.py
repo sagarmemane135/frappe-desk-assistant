@@ -376,3 +376,128 @@ class TestGenericTools(FrappeTestCase):
 		final_text = done["result"]["text"]
 		self.assertIn(REPETITION_NOTE.strip(), final_text)
 		self.assertLessEqual(final_text.count(sentence), 2)
+
+	def test_session_history_list_rename_delete_and_file_cleanup(self):
+		from desk_assistant.api.chat import delete_session, list_sessions, rename_session
+		from desk_assistant.utils.images import parse_images, save_session_images
+		from desk_assistant.utils.sessions import append_turn, ensure_session
+
+		tiny_png = (
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
+		)
+		session = ensure_session(None)
+		imgs = parse_images([{"name": "hist.png", "mime_type": "image/png", "data": tiny_png}])
+		refs = save_session_images(session, imgs)
+		append_turn(session, "Initial question", "Initial answer", image_refs=refs)
+
+		sessions = list_sessions(limit=25)
+		match = next((row for row in sessions if row["name"] == session), None)
+		self.assertIsNotNone(match)
+		self.assertEqual(match["message_count"], 2)
+
+		renamed = rename_session(session=session, title="Quarterly Review")
+		self.assertEqual(renamed["title"], "Quarterly Review")
+		self.assertEqual(frappe.db.get_value("AI Chat Session", session, "title"), "Quarterly Review")
+
+		# Another non-manager user cannot rename or delete this session
+		other_user = "da_hist_other@example.com"
+		if not frappe.db.exists("User", other_user):
+			u = frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": other_user,
+					"first_name": "History",
+					"enabled": 1,
+					"send_welcome_email": 0,
+					"roles": [{"role": "AI Assistant User"}],
+				}
+			)
+			u.insert(ignore_permissions=True)
+		prev_user = frappe.session.user
+		try:
+			frappe.set_user(other_user)
+			with self.assertRaises(frappe.PermissionError):
+				rename_session(session=session, title="Hijacked")
+			with self.assertRaises(frappe.PermissionError):
+				delete_session(session=session)
+		finally:
+			frappe.set_user(prev_user)
+
+		file_url = refs[0]["file_url"]
+		self.assertTrue(
+			frappe.db.exists(
+				"File",
+				{"file_url": file_url, "attached_to_doctype": "AI Chat Session", "attached_to_name": session},
+			)
+		)
+		deleted = delete_session(session=session)
+		self.assertTrue(deleted["ok"])
+		self.assertFalse(frappe.db.exists("AI Chat Session", session))
+		self.assertEqual(
+			frappe.db.count("AI Chat Message", {"parent": session, "parenttype": "AI Chat Session"}),
+			0,
+		)
+		self.assertFalse(
+			frappe.db.exists(
+				"File",
+				{"file_url": file_url, "attached_to_doctype": "AI Chat Session", "attached_to_name": session},
+			)
+		)
+
+	def test_connection_site_default_mode(self):
+		from unittest.mock import patch
+
+		from desk_assistant.api.chat import test_connection
+		from desk_assistant.providers.base import Completion
+
+		settings = frappe.get_single("AI Assistant Settings")
+		prev_vals = {
+			"enabled": settings.enabled,
+			"default_provider": settings.default_provider,
+			"default_model": settings.default_model,
+			"default_base_url": settings.default_base_url,
+		}
+		seen_cfgs = []
+
+		def fake_complete(cfg, messages, system=None, **kwargs):
+			seen_cfgs.append(cfg)
+			return Completion(text="pong")
+
+		other_user = "da_site_test_user@example.com"
+		if not frappe.db.exists("User", other_user):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": other_user,
+					"first_name": "SiteTest",
+					"enabled": 1,
+					"send_welcome_email": 0,
+					"roles": [{"role": "AI Assistant User"}],
+				}
+			).insert(ignore_permissions=True)
+
+		prev_user = frappe.session.user
+		try:
+			frappe.db.set_single_value("AI Assistant Settings", "enabled", 1)
+			frappe.db.set_single_value("AI Assistant Settings", "default_provider", "openai")
+			frappe.db.set_single_value("AI Assistant Settings", "default_model", "gpt-4o-mini")
+			frappe.db.set_single_value("AI Assistant Settings", "default_base_url", "https://api.openai.com/v1")
+
+			with (
+				patch("desk_assistant.providers.resolve._password", return_value="sk-site-secret"),
+				patch("desk_assistant.api.chat.complete_chat", side_effect=fake_complete),
+			):
+				res = test_connection(use_site_default=1)
+			self.assertTrue(res["ok"])
+			self.assertEqual(res["provider"], "openai")
+			self.assertEqual(res["model"], "gpt-4o-mini")
+			self.assertEqual(res["source"], "site")
+			self.assertEqual(seen_cfgs[-1].source, "site")
+
+			frappe.set_user(other_user)
+			with self.assertRaises(frappe.PermissionError):
+				test_connection(use_site_default=1)
+		finally:
+			frappe.set_user(prev_user)
+			for key, val in prev_vals.items():
+				frappe.db.set_single_value("AI Assistant Settings", key, val)

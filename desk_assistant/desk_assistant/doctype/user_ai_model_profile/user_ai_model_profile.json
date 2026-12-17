@@ -22,7 +22,7 @@
    "label": "Active"
   },
   {
-   "columns": 2,
+   "columns": 3,
    "fieldname": "profile_name",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -39,7 +39,7 @@
    "reqd": 1
   },
   {
-   "columns": 2,
+   "columns": 4,
    "fieldname": "model",
    "fieldtype": "Data",
    "in_list_view": 1,

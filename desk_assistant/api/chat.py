@@ -24,12 +24,15 @@ from desk_assistant.utils.sessions import (
 	append_assistant_reply,
 	append_turn,
 	append_user_message,
+	close_open_sessions,
+	delete_user_session,
 	ensure_session,
 	history_for_model,
 	latest_open_session,
-	close_open_sessions,
+	list_user_sessions,
 	pop_last_turn,
 	public_session,
+	rename_user_session,
 	truncate_from_idx,
 )
 
@@ -338,6 +341,26 @@ def resume_session(session: str | None = None) -> dict:
 	return public_session(ensure_session(name))
 
 
+@frappe.whitelist()
+def list_sessions(limit: int | str | None = 25) -> list[dict]:
+	assert_can_use_assistant()
+	return list_user_sessions(limit=cint(limit) or 25)
+
+
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=30, seconds=60, methods=["POST"])
+def rename_session(session: str | None = None, title: str | None = None) -> dict:
+	assert_can_use_assistant()
+	return rename_user_session(session or "", title or "")
+
+
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=30, seconds=60, methods=["POST"])
+def delete_session(session: str | None = None) -> dict:
+	assert_can_use_assistant()
+	return delete_user_session(session or "")
+
+
 @frappe.whitelist(methods=["POST"])
 def new_session() -> dict:
 	assert_can_use_assistant()
@@ -347,20 +370,36 @@ def new_session() -> dict:
 
 @frappe.whitelist(methods=["POST"])
 @rate_limit(limit=15, seconds=60, methods=["POST"])
-def test_connection(settings_user: str | None = None, profile: str | None = None) -> dict:
+def test_connection(
+	settings_user: str | None = None,
+	profile: str | None = None,
+	use_site_default: int | str | None = 0,
+) -> dict:
 	assert_can_use_assistant()
-	target = _settings_user(settings_user)
+	site_only = bool(cint(use_site_default))
+	if site_only:
+		if not user_is_assistant_manager():
+			frappe.throw(
+				_("Only Desk Assistant managers can test site default settings."),
+				frappe.PermissionError,
+			)
+		target = frappe.session.user
+		profile = None
+	else:
+		target = _settings_user(settings_user)
 	reply = _complete(
 		"Reply with the single word pong.",
 		context=None,
 		user=target,
 		profile_name=profile,
 		include_system=False,
+		site_only=site_only,
 	)
 	return {
 		"ok": True,
 		"provider": reply["provider"],
 		"model": reply["model"],
+		"source": reply.get("source") or "",
 		"reply": (reply["text"] or "")[:200],
 	}
 
@@ -382,9 +421,15 @@ def _complete(
 	session: str | None = None,
 	language: str | None = None,
 	images: list[dict] | None = None,
+	site_only: bool = False,
 ) -> dict:
 	try:
-		config = resolve_llm_config(user=user, require_key=True, profile_name=profile_name)
+		config = resolve_llm_config(
+			user=user,
+			require_key=True,
+			profile_name=profile_name,
+			site_only=site_only,
+		)
 		if include_system:
 			result = run_agent(
 				config,
@@ -415,6 +460,7 @@ def _complete(
 	return {
 		"provider": config.provider,
 		"model": config.model,
+		"source": config.source,
 		"text": text,
 		"tool_rows": tool_rows,
 		"tools": tools,

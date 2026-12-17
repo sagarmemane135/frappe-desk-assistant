@@ -46,6 +46,9 @@ desk_assistant.ICONS = {
 	chevron: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
 	close: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
 	alert: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+	history: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+	trash: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+	arrow_down: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>',
 };
 
 desk_assistant._pending_images = [];
@@ -386,6 +389,7 @@ desk_assistant.inject = function (width, collapsed) {
 				<div class="desk-assistant-meta" title="${frappe.utils.escape_html(meta)}">${frappe.utils.escape_html(meta)}</div>
 				<div class="desk-assistant-header-actions">
 					<button type="button" class="da-icon-btn da-clear" title="${__("New chat")}" aria-label="${__("New chat")}">${desk_assistant.ICONS.plus}</button>
+					<button type="button" class="da-icon-btn da-history" title="${__("Chat history")}" aria-label="${__("Chat history")}" aria-pressed="false">${desk_assistant.ICONS.history}</button>
 					<button type="button" class="da-icon-btn da-wide" title="${__("Wide")}" aria-label="${__("Wide")}" aria-pressed="false">${desk_assistant.ICONS.wide}</button>
 					<button type="button" class="da-icon-btn da-help" title="${__("Quick Guide")}" aria-label="${__("Quick Guide")}">${desk_assistant.ICONS.help}</button>
 					<button type="button" class="da-icon-btn da-settings" title="${__("Your AI settings")}" aria-label="${__("Your AI settings")}">${desk_assistant.ICONS.settings}</button>
@@ -393,6 +397,13 @@ desk_assistant.inject = function (width, collapsed) {
 				</div>
 			</div>
 			<div class="desk-assistant-context" id="desk-assistant-context"></div>
+			<div class="desk-assistant-history" id="desk-assistant-history" hidden>
+				<div class="da-history-head">
+					<span class="da-history-heading">${__("Recent chats")}</span>
+					<button type="button" class="btn btn-default btn-xs da-history-new">${__("New chat")}</button>
+				</div>
+				<div class="da-history-list" id="da-history-list"></div>
+			</div>
 			<div class="desk-assistant-settings" id="desk-assistant-settings" hidden>
 				<label class="da-set-label">${__("Saved providers")}
 					<span class="da-set-profile-row">
@@ -423,8 +434,11 @@ desk_assistant.inject = function (width, collapsed) {
 					<button type="button" class="btn btn-primary btn-sm da-save-settings">${__("Save")}</button>
 				</div>
 			</div>
-			<div class="desk-assistant-messages" id="desk-assistant-messages">
-				${desk_assistant.empty_state_html()}
+			<div class="desk-assistant-body">
+				<div class="desk-assistant-messages" id="desk-assistant-messages">
+					${desk_assistant.empty_state_html()}
+				</div>
+				<button type="button" id="da-scroll-bottom" class="da-scroll-bottom" title="${__("Scroll to bottom")}" aria-label="${__("Scroll to bottom")}" hidden>${desk_assistant.ICONS.arrow_down}</button>
 			</div>
 			<div class="desk-assistant-footer">
 				<div class="desk-assistant-composer" id="desk-assistant-composer">
@@ -514,7 +528,10 @@ desk_assistant.update_context = function () {
 	if (!$el.length) {
 		return;
 	}
-	if ($("#desk-assistant-panel").hasClass("is-settings")) {
+	if (
+		$("#desk-assistant-panel").hasClass("is-settings") ||
+		$("#desk-assistant-panel").hasClass("is-history")
+	) {
 		$el.removeClass("is-visible").empty();
 		return;
 	}
@@ -625,15 +642,15 @@ desk_assistant.linkify_docs = function (text) {
 	}
 	const combined = new RegExp(
 		"(" +
-			names
-				.map(function (name) {
-					return desk_assistant.escape_regex(name);
-				})
-				.join("|") +
-			")(?:" +
-			"\\s*" +
-			desk_assistant.DESK_PATH_TAIL +
-			")?",
+		names
+			.map(function (name) {
+				return desk_assistant.escape_regex(name);
+			})
+			.join("|") +
+		")(?:" +
+		"\\s*" +
+		desk_assistant.DESK_PATH_TAIL +
+		")?",
 		"g"
 	);
 	const protected_re =
@@ -989,8 +1006,8 @@ desk_assistant.format_markdown = function (text) {
 			while (i < lines.length && desk_assistant._is_ul(lines[i])) {
 				items.push(
 					"<li>" +
-						desk_assistant.format_inline(String(lines[i]).replace(/^\s*[-*+]\s+/, "")) +
-						"</li>"
+					desk_assistant.format_inline(String(lines[i]).replace(/^\s*[-*+]\s+/, "")) +
+					"</li>"
 				);
 				i += 1;
 			}
@@ -1002,8 +1019,8 @@ desk_assistant.format_markdown = function (text) {
 			while (i < lines.length && desk_assistant._is_ol(lines[i])) {
 				items.push(
 					"<li>" +
-						desk_assistant.format_inline(String(lines[i]).replace(/^\s*\d+[.)]\s+/, "")) +
-						"</li>"
+					desk_assistant.format_inline(String(lines[i]).replace(/^\s*\d+[.)]\s+/, "")) +
+					"</li>"
 				);
 				i += 1;
 			}
@@ -1067,7 +1084,26 @@ desk_assistant.format_reply = function (text, opts) {
 			}
 			if (part.kind === "code") {
 				const body = desk_assistant.escape_html(String(part.text || "").replace(/\n$/, ""));
-				return '<pre class="desk-assistant-code"><code>' + body + "</code></pre>";
+				const lang = desk_assistant.escape_html(part.lang || "");
+				return (
+					'<div class="da-code-wrap">' +
+					'<div class="da-code-head">' +
+					'<span class="da-code-lang">' +
+					(lang || desk_assistant.escape_html(__("code"))) +
+					"</span>" +
+					'<button type="button" class="da-icon-btn da-code-copy" title="' +
+					desk_assistant.escape_html(__("Copy code")) +
+					'" aria-label="' +
+					desk_assistant.escape_html(__("Copy code")) +
+					'">' +
+					desk_assistant.ICONS.copy +
+					"</button>" +
+					"</div>" +
+					'<pre class="desk-assistant-code"><code>' +
+					body +
+					"</code></pre>" +
+					"</div>"
+				);
 			}
 			return desk_assistant.format_markdown(desk_assistant.linkify_docs(part.text));
 		})
@@ -1531,8 +1567,8 @@ desk_assistant.render_tool_drawer = function ($el, tools, opts) {
 				active_step || running
 					? '<span class="da-tool-spinner"></span>'
 					: err_count && err_count === list.length
-					? desk_assistant.ICONS.alert
-					: desk_assistant.ICONS.check
+						? desk_assistant.ICONS.alert
+						: desk_assistant.ICONS.check
 			)
 		)
 		.append($('<span class="da-tool-heading">').text(heading));
@@ -1556,8 +1592,8 @@ desk_assistant.render_tool_drawer = function ($el, tools, opts) {
 				step.running
 					? '<span class="da-tool-spinner"></span>'
 					: step.error
-					? desk_assistant.ICONS.alert
-					: desk_assistant.ICONS.check
+						? desk_assistant.ICONS.alert
+						: desk_assistant.ICONS.check
 			)
 		);
 		$head.append(
@@ -1846,19 +1882,46 @@ desk_assistant.append_bubble = function (role, text, opts) {
 	return $el;
 };
 
-desk_assistant.scroll_messages = function () {
+desk_assistant.scroll_messages = function (force) {
 	const box = document.getElementById("desk-assistant-messages");
-	if (box) {
-		box.scrollTop = box.scrollHeight;
+	if (!box) {
+		return;
+	}
+	if (!force && desk_assistant._user_scrolled_up) {
+		desk_assistant.update_scroll_button();
+		return;
+	}
+	box.scrollTop = box.scrollHeight;
+	desk_assistant._user_scrolled_up = false;
+	desk_assistant.update_scroll_button();
+};
+
+desk_assistant.update_scroll_button = function () {
+	const box = document.getElementById("desk-assistant-messages");
+	const btn = document.getElementById("da-scroll-bottom");
+	if (!box || !btn) {
+		return;
+	}
+	const dist = box.scrollHeight - box.scrollTop - box.clientHeight;
+	const show = dist > 140;
+	desk_assistant._user_scrolled_up = show;
+	if (show) {
+		btn.removeAttribute("hidden");
+	} else {
+		btn.setAttribute("hidden", "");
 	}
 };
 
-desk_assistant.schedule_scroll = function () {
-	desk_assistant.scroll_messages();
+desk_assistant.schedule_scroll = function (force) {
+	desk_assistant.scroll_messages(force);
 	requestAnimationFrame(function () {
-		desk_assistant.scroll_messages();
-		setTimeout(desk_assistant.scroll_messages, 80);
-		setTimeout(desk_assistant.scroll_messages, 280);
+		desk_assistant.scroll_messages(force);
+		setTimeout(function () {
+			desk_assistant.scroll_messages(force);
+		}, 80);
+		setTimeout(function () {
+			desk_assistant.scroll_messages(force);
+		}, 280);
 	});
 };
 
@@ -2325,6 +2388,7 @@ desk_assistant.send = function () {
 	}
 	desk_assistant._pending_images = [];
 	desk_assistant.render_image_previews();
+	desk_assistant._user_scrolled_up = false;
 	desk_assistant._$active_user = desk_assistant.append_bubble("user", text, { images: images });
 	const opts = images.length ? { images: images } : {};
 	if (window.fetch) {
@@ -2667,8 +2731,27 @@ desk_assistant.apply_session = function (data) {
 		});
 	});
 	desk_assistant.schedule_charts(true);
-	desk_assistant.schedule_scroll();
+	desk_assistant.schedule_scroll(true);
 	desk_assistant.update_context();
+};
+
+desk_assistant.open_session = function (session_name) {
+	const name = (session_name || "").trim();
+	if (!name) {
+		desk_assistant.open();
+		return;
+	}
+	desk_assistant.open();
+	desk_assistant.hide_settings(true);
+	desk_assistant.hide_history(true);
+	desk_assistant.stop();
+	frappe.call({
+		method: "desk_assistant.api.chat.resume_session",
+		args: { session: name },
+		callback: function (r) {
+			desk_assistant.apply_session(r.message || {});
+		},
+	});
 };
 
 desk_assistant.restore_session = function () {
@@ -2686,12 +2769,207 @@ desk_assistant.restore_session = function () {
 
 desk_assistant.start_new_chat = function () {
 	desk_assistant.stop();
+	desk_assistant.hide_settings(true);
+	desk_assistant.hide_history(true);
 	frappe.call({
 		method: "desk_assistant.api.chat.new_session",
 		callback: function (r) {
 			desk_assistant.apply_session(r.message || {});
 		},
 	});
+};
+
+desk_assistant.toggle_history = function () {
+	if ($("#desk-assistant-panel").hasClass("is-history")) {
+		desk_assistant.hide_history();
+		return;
+	}
+	desk_assistant.show_history();
+};
+
+desk_assistant.show_history = function () {
+	desk_assistant.hide_settings(true);
+	const $panel = $("#desk-assistant-panel");
+	$panel.addClass("is-history");
+	$panel.find(".da-history").attr("title", __("Back to chat")).attr("aria-pressed", "true");
+	$("#desk-assistant-history").removeAttr("hidden");
+	$("#desk-assistant-context").removeClass("is-visible").empty();
+	desk_assistant.load_history_list();
+};
+
+desk_assistant.hide_history = function (quiet) {
+	const $panel = $("#desk-assistant-panel");
+	if (!$panel.hasClass("is-history")) {
+		return;
+	}
+	$panel.removeClass("is-history");
+	$panel.find(".da-history").attr("title", __("Chat history")).attr("aria-pressed", "false");
+	$("#desk-assistant-history").attr("hidden", true);
+	if (!quiet) {
+		desk_assistant.update_context();
+	}
+};
+
+desk_assistant.format_history_when = function (raw) {
+	if (!raw) {
+		return "";
+	}
+	if (window.frappe && frappe.datetime && typeof frappe.datetime.comment_when === "function") {
+		try {
+			const rendered = frappe.datetime.comment_when(raw);
+			const text = String(rendered || "")
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			if (text) {
+				return text;
+			}
+		} catch (e) {
+			// fallback below
+		}
+	}
+	return String(raw).slice(0, 16);
+};
+
+desk_assistant.load_history_list = function () {
+	const $list = $("#da-history-list");
+	if (!$list.length) {
+		return;
+	}
+	$list.html('<div class="da-history-empty">' + desk_assistant.escape_html(__("Loading chats…")) + "</div>");
+	frappe.call({
+		method: "desk_assistant.api.chat.list_sessions",
+		args: { limit: 30 },
+		callback: function (r) {
+			desk_assistant.render_history_list(r.message || []);
+		},
+		error: function () {
+			$list.html(
+				'<div class="da-history-empty">' +
+				desk_assistant.escape_html(__("Could not load chat history.")) +
+				"</div>"
+			);
+		},
+	});
+};
+
+desk_assistant.render_history_list = function (rows) {
+	const $list = $("#da-history-list");
+	if (!$list.length) {
+		return;
+	}
+	$list.empty();
+	if (!rows || !rows.length) {
+		$list.append(
+			$('<div class="da-history-empty">').text(__("No chats yet. Start a conversation!"))
+		);
+		return;
+	}
+	rows.forEach(function (row) {
+		const is_current = row.name && row.name === desk_assistant.session;
+		const $item = $('<div class="da-history-item">').toggleClass("is-active", !!is_current);
+		const $main = $('<button type="button" class="da-history-main">')
+			.on("click", function () {
+				desk_assistant.open_session(row.name);
+			});
+		$main.append(
+			$('<div class="da-history-title">')
+				.text(row.title || __("Chat"))
+				.attr("title", row.title || __("Chat"))
+		);
+		const meta_parts = [];
+		const when = desk_assistant.format_history_when(row.modified);
+		if (when) {
+			meta_parts.push(when);
+		}
+		const count = parseInt(row.message_count || 0, 10) || 0;
+		meta_parts.push(count === 1 ? __("1 message") : __("{0} messages", [String(count)]));
+		$main.append($('<div class="da-history-meta">').text(meta_parts.join(" · ")));
+
+		const $acts = $('<div class="da-history-actions">');
+		$('<button type="button" class="da-icon-btn da-history-rename">')
+			.html(desk_assistant.ICONS.edit)
+			.attr("title", __("Rename chat"))
+			.attr("aria-label", __("Rename chat"))
+			.on("click", function (e) {
+				e.preventDefault();
+				e.stopPropagation();
+				desk_assistant.prompt_rename_session(row);
+			})
+			.appendTo($acts);
+		$('<button type="button" class="da-icon-btn da-history-delete">')
+			.html(desk_assistant.ICONS.trash)
+			.attr("title", __("Delete chat"))
+			.attr("aria-label", __("Delete chat"))
+			.on("click", function (e) {
+				e.preventDefault();
+				e.stopPropagation();
+				desk_assistant.confirm_delete_session(row);
+			})
+			.appendTo($acts);
+
+		$item.append($main).append($acts);
+		$list.append($item);
+	});
+};
+
+desk_assistant.prompt_rename_session = function (row) {
+	if (!row || !row.name) {
+		return;
+	}
+	frappe.prompt(
+		[
+			{
+				fieldname: "title",
+				label: __("Chat Title"),
+				fieldtype: "Data",
+				reqd: 1,
+				default: row.title || "",
+			},
+		],
+		function (values) {
+			const next_title = (values && values.title ? String(values.title) : "").trim();
+			if (!next_title) {
+				return;
+			}
+			frappe.call({
+				method: "desk_assistant.api.chat.rename_session",
+				args: { session: row.name, title: next_title },
+				callback: function (r) {
+					const updated = (r.message && r.message.title) || next_title;
+					if (desk_assistant.session === row.name) {
+						desk_assistant.session_title = updated;
+					}
+					desk_assistant.load_history_list();
+				},
+			});
+		},
+		__("Rename Chat"),
+		__("Save")
+	);
+};
+
+desk_assistant.confirm_delete_session = function (row) {
+	if (!row || !row.name) {
+		return;
+	}
+	const title = row.title || row.name;
+	frappe.confirm(
+		__("Delete chat \"{0}\" and its attachments?", [desk_assistant.escape_html(title)]),
+		function () {
+			frappe.call({
+				method: "desk_assistant.api.chat.delete_session",
+				args: { session: row.name },
+				callback: function () {
+					if (desk_assistant.session === row.name) {
+						desk_assistant.apply_session({});
+					}
+					desk_assistant.load_history_list();
+					frappe.show_alert({ message: __("Chat deleted."), indicator: "green" });
+				},
+			});
+		}
+	);
 };
 
 desk_assistant.toggle_settings = function () {
@@ -2703,6 +2981,7 @@ desk_assistant.toggle_settings = function () {
 };
 
 desk_assistant.show_settings = function () {
+	desk_assistant.hide_history(true);
 	const $panel = $("#desk-assistant-panel");
 	$panel.addClass("is-settings");
 	$panel.find(".da-settings").attr("title", __("Back to chat")).attr("aria-pressed", "true");
@@ -2711,13 +2990,18 @@ desk_assistant.show_settings = function () {
 	desk_assistant.fill_panel_settings();
 };
 
-desk_assistant.hide_settings = function () {
+desk_assistant.hide_settings = function (quiet) {
 	const $panel = $("#desk-assistant-panel");
+	if (!$panel.hasClass("is-settings")) {
+		return;
+	}
 	$panel.removeClass("is-settings");
 	$panel.find(".da-settings").attr("title", __("Your AI settings")).attr("aria-pressed", "false");
 	$("#desk-assistant-settings").attr("hidden", true);
-	desk_assistant.update_context();
-	desk_assistant.refresh_status();
+	if (!quiet) {
+		desk_assistant.update_context();
+		desk_assistant.refresh_status();
+	}
 };
 
 desk_assistant.fill_panel_settings = function () {
@@ -3055,8 +3339,23 @@ desk_assistant.bind = function () {
 	$panel.find(".da-test-settings").on("click", function () {
 		desk_assistant.test_panel_settings();
 	});
-	$panel.find(".da-clear").on("click", function () {
+	$panel.find(".da-clear, .da-history-new").on("click", function () {
 		desk_assistant.start_new_chat();
+	});
+	$panel.find(".da-history").on("click", function () {
+		desk_assistant.toggle_history();
+	});
+	$("#da-scroll-bottom").on("click", function () {
+		const box = document.getElementById("desk-assistant-messages");
+		if (box) {
+			desk_assistant._user_scrolled_up = false;
+			if (typeof box.scrollTo === "function") {
+				box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+			} else {
+				box.scrollTop = box.scrollHeight;
+			}
+			this.setAttribute("hidden", "");
+		}
 	});
 	$panel.find(".da-stop").on("click", function () {
 		desk_assistant.stop();
@@ -3130,6 +3429,32 @@ desk_assistant.bind = function () {
 	desk_assistant.bind_resize($panel.find(".desk-assistant-handle"));
 
 	$("#desk-assistant-messages")
+		.on("scroll", function () {
+			if (desk_assistant._scroll_raf) {
+				return;
+			}
+			desk_assistant._scroll_raf = requestAnimationFrame(function () {
+				desk_assistant._scroll_raf = null;
+				desk_assistant.update_scroll_button();
+			});
+		})
+		.on("click", ".da-code-copy", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			const $btn = $(this);
+			const code = $btn.closest(".da-code-wrap").find("pre code").text() || "";
+			frappe.utils.copy_to_clipboard(code);
+			$btn.html(desk_assistant.ICONS.check).addClass("is-copied").attr("title", __("Copied"));
+			clearTimeout($btn.data("da-copy-t"));
+			$btn.data(
+				"da-copy-t",
+				setTimeout(function () {
+					$btn.html(desk_assistant.ICONS.copy)
+						.removeClass("is-copied")
+						.attr("title", __("Copy code"));
+				}, 1500)
+			);
+		})
 		.on("click", ".da-starter-chip", function (e) {
 			e.preventDefault();
 			const prompt = $(this).attr("data-prompt") || $(this).text() || "";
@@ -3507,16 +3832,16 @@ desk_assistant.show_tutorial = function (force) {
 			'<div class="da-tut-nav">' +
 			(step > 0
 				? '<button type="button" class="btn btn-default btn-sm da-tut-prev">' +
-				  desk_assistant.escape_html(__("Back")) +
-				  "</button>"
+				desk_assistant.escape_html(__("Back")) +
+				"</button>"
 				: "") +
 			(step < slides.length - 1
 				? '<button type="button" class="btn btn-primary btn-sm da-tut-next">' +
-				  desk_assistant.escape_html(__("Next")) +
-				  "</button>"
+				desk_assistant.escape_html(__("Next")) +
+				"</button>"
 				: '<button type="button" class="btn btn-primary btn-sm da-tut-done">' +
-				  desk_assistant.escape_html(__("Get Started")) +
-				  "</button>") +
+				desk_assistant.escape_html(__("Get Started")) +
+				"</button>") +
 			"</div>" +
 			"</div>" +
 			"</div>";

@@ -311,6 +311,87 @@ def latest_open_session() -> str | None:
 	return rows[0] if rows else None
 
 
+def list_user_sessions(limit: int = 25) -> list[dict]:
+	"""Return recent chat sessions belonging to the current user with message counts."""
+	cap = max(1, min(50, cint(limit) or 25))
+	sessions = frappe.get_all(
+		"AI Chat Session",
+		filters={"user": frappe.session.user},
+		fields=["name", "title", "status", "modified", "provider", "model"],
+		order_by="modified desc",
+		limit_page_length=cap,
+	)
+	if not sessions:
+		return []
+	names = [row["name"] for row in sessions]
+	counts_rows = frappe.db.sql(
+		"""
+		SELECT parent, COUNT(*) AS cnt
+		FROM `tabAI Chat Message`
+		WHERE parent IN %s
+		  AND parenttype = 'AI Chat Session'
+		  AND role IN ('user', 'assistant')
+		GROUP BY parent
+		""",
+		(tuple(names),),
+		as_dict=True,
+	)
+	counts = {r["parent"]: cint(r["cnt"]) for r in counts_rows}
+	out = []
+	for row in sessions:
+		out.append(
+			{
+				"name": row["name"],
+				"title": (row.get("title") or "Chat").strip() or "Chat",
+				"status": row.get("status") or "Open",
+				"modified": str(row.get("modified") or ""),
+				"provider": row.get("provider") or "",
+				"model": row.get("model") or "",
+				"message_count": counts.get(row["name"], 0),
+			}
+		)
+	return out
+
+
+def rename_user_session(session: str, title: str) -> dict:
+	name = (session or "").strip()
+	if not name:
+		frappe.throw(_("Pick a chat session."))
+	_session_meta(name)
+	clean = (title or "").strip().split("\n")[0][:80]
+	if not clean:
+		frappe.throw(_("Enter a title for this chat."))
+	frappe.db.set_value("AI Chat Session", name, "title", clean, update_modified=False)
+	if not frappe.flags.in_test:
+		frappe.db.commit()
+	return {"ok": True, "session": name, "title": clean}
+
+
+def delete_user_session(session: str) -> dict:
+	name = (session or "").strip()
+	if not name:
+		frappe.throw(_("Pick a chat session."))
+	_session_meta(name)
+	frappe.db.delete(
+		"AI Chat Message",
+		filters={"parent": name, "parenttype": "AI Chat Session"},
+	)
+	attached_files = frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": "AI Chat Session", "attached_to_name": name},
+		pluck="name",
+	)
+	for fname in attached_files:
+		try:
+			frappe.delete_doc("File", fname, ignore_permissions=True, force=True)
+		except Exception:
+			pass
+	frappe.db.delete("AI Chat Session", filters={"name": name})
+	if not frappe.flags.in_test:
+		frappe.db.commit()
+	return {"ok": True, "session": name}
+
+
 def close_open_sessions() -> None:
 	open_sessions = frappe.get_all(
 		"AI Chat Session",
