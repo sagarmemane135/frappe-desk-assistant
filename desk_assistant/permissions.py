@@ -92,3 +92,22 @@ def has_audit_log_permission(doc, ptype: str = "read", user: str | None = None) 
 	if ptype == "delete":
 		return "System Manager" in frappe.get_roles(user or frappe.session.user)
 	return user_is_assistant_manager(user)
+
+
+def has_saved_widget_permission(doc, ptype: str = "read", user: str | None = None) -> bool:
+	user = user or frappe.session.user
+	if user_is_assistant_manager(user):
+		return True
+	if ROLE_USER not in frappe.get_roles(user):
+		return False
+	owner = getattr(doc, "user", None) if doc else None
+	if not owner:
+		return ptype in ("read", "create")
+	return owner == user
+
+
+def get_saved_widget_query(user: str | None = None) -> str:
+	user = user or frappe.session.user
+	if user_is_assistant_manager(user):
+		return ""
+	return f"`tabAI Saved Widget`.user = {frappe.db.escape(user)}"

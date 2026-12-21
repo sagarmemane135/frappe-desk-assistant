@@ -9,6 +9,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import cint
 from werkzeug.wrappers import Response
 
+from desk_assistant.api.skills import resolve_skill_from_message
 from desk_assistant.utils.agent import iter_agent, run_agent
 from desk_assistant.utils.citations import from_tool_rows
 from desk_assistant.utils.images import image_note, parse_images, save_session_images
@@ -43,8 +44,13 @@ Default answer is short prose (who, amount, document link). Do not add a markdow
 ```chart
 {"type":"bar","title":"Top 5","labels":["INV-1","INV-2"],"values":[10,20]}
 ```
-type is bar, line, or pie. Keep labels short. Skip the fence if there are fewer than 2 numeric points.
-Prefer discover when unsure of exact DocType or Report names; aggregate for exact counts, sums, averages, group-by breakdowns, top-N rankings, and year/quarter/month/day chart trends (never guess counts from a limited row sample); query for listing individual records; run_report for named financial, stock, or custom reports; get_doc for one record or Single settings DocType; get_me for the signed-in user's name, email, or roles; search when a record name is fuzzy; get_meta (with optional search) when unsure of field names or child tables.
+type is bar, line, or pie. For multi-series comparisons (e.g. YoY or Revenue vs Expense), use `datasets` with bar or line: `{"type":"bar","title":"2025 vs 2026","labels":["Jan","Feb"],"datasets":[{"name":"2025","values":[10,20]},{"name":"2026","values":[15,25]}]}` (optional `"stacked":true`). Keep labels short. Skip the fence if there are fewer than 2 numeric points.
+Only when the user asks for a dashboard, KPIs, executive summary, or overview snapshot, you may lead with a ```kpi fence using exact tool numbers:
+```kpi
+{"title":"Q1 Snapshot","cards":[{"label":"Revenue","value":"12.4M","delta":"+14%","trend":"up","subtitle":"vs Q4"}]}
+```
+Keep KPI cards to 2–6 concise metrics; omit delta/subtitle if not computed from tools. Always format monetary amounts in the site/company currency (never assume ₹ or $ unless the data/company uses it).
+Prefer discover when unsure of exact DocType or Report names; workflow_info for pending approvals, active workflows, workflow states, or who can approve a document; aggregate for exact counts, sums, averages, group-by breakdowns, top-N rankings, and year/quarter/month/day chart trends (never guess counts from a limited row sample); query for listing individual records; run_report for named financial, stock, or custom reports; get_doc for one record or Single settings DocType; get_me for the signed-in user's name, email, or roles; search when a record name is fuzzy; get_meta (with optional search) when unsure of field names or child tables.
 Sales Analytics is a Sales Order report, not Sales Invoice. For sales invoices by year, query Sales Invoice with posting_date and docstatus=1. Do not run a report on a DocType the user cannot access.
 User and Has Role are readable when this session can already open them in Desk. For 'who is Accounts Manager', query Has Role with role and parenttype User (parent is the User name), or query User and get_doc to read roles. Passwords and API keys are stripped. get_me is only the signed-in user.
 Account documents store setup, not live balances. For EBITDA, P&L, or group-account totals, chain tools: query Company and Fiscal Year, then run_report. For a table of every account amount, run Trial Balance. For one account's movements, run General Ledger. Do not stop after the first report error — read filters_used/hint, fix keys, and retry. Use 2–3 tool calls to finish the ask when the user can access the data.
@@ -92,14 +98,16 @@ def send(
 	elif cint(retry):
 		pop_last_turn(session_name, expected_user_text=stored_text)
 	history = history_for_model(session_name)
-	language = resolve_reply_language(prompt_text, history)
+	effective_text, active_skill = resolve_skill_from_message(prompt_text)
+	language = resolve_reply_language(effective_text, history)
 	reply = _complete(
-		with_user_lock(prompt_text, language),
+		with_user_lock(effective_text, language),
 		context,
 		history=history,
 		session=session_name,
 		language=language,
 		images=imgs,
+		skill=active_skill,
 	)
 	user_idx = append_turn(
 		session_name,
@@ -156,8 +164,9 @@ def stream(
 		elif cint(retry):
 			pop_last_turn(session_name, expected_user_text=stored_text)
 		history = history_for_model(session_name)
-		language = resolve_reply_language(prompt_text, history)
-		model_text = with_user_lock(prompt_text, language)
+		effective_text, active_skill = resolve_skill_from_message(prompt_text)
+		language = resolve_reply_language(effective_text, history)
+		model_text = with_user_lock(effective_text, language)
 		user_idx = append_user_message(session_name, stored_text, image_refs=image_refs)
 	except Exception:
 		_release_stream_lock()
@@ -181,7 +190,7 @@ def stream(
 			for event in iter_agent(
 				config,
 				model_text,
-				_system_prompt(context, language=language),
+				_system_prompt(context, language=language, skill=active_skill),
 				use_tools=True,
 				history=history,
 				session=session_name,
@@ -422,6 +431,7 @@ def _complete(
 	language: str | None = None,
 	images: list[dict] | None = None,
 	site_only: bool = False,
+	skill: dict | None = None,
 ) -> dict:
 	try:
 		config = resolve_llm_config(
@@ -434,7 +444,7 @@ def _complete(
 			result = run_agent(
 				config,
 				user_text,
-				system=_system_prompt(context, language=language),
+				system=_system_prompt(context, language=language, skill=skill),
 				use_tools=True,
 				history=history,
 				session=session,
@@ -492,8 +502,24 @@ def _is_erp_only() -> bool:
 	return bool(cint(singles.get("erp_only")))
 
 
-def _system_prompt(context: str | None, language: str | None = None) -> str:
+def _default_currency() -> str:
+	try:
+		if frappe.db.exists("DocType", "Global Defaults"):
+			return str(frappe.db.get_single_value("Global Defaults", "default_currency") or "").strip()
+	except Exception:
+		pass
+	return ""
+
+
+def _system_prompt(
+	context: str | None,
+	language: str | None = None,
+	skill: dict | None = None,
+) -> str:
 	prompt = SYSTEM_PROMPT
+	currency = _default_currency()
+	if currency:
+		prompt += f"\nSite default currency: {currency}. Format monetary values in {currency} unless a document/company uses a different currency."
 	if _is_erp_only():
 		prompt += ERP_ONLY_GUARDRAIL
 	lock = language_lock(language)
@@ -505,6 +531,28 @@ def _system_prompt(context: str | None, language: str | None = None) -> str:
 			"\nThe user currently has {doctype} {name} open. "
 			"That is optional context, not a restriction on the question."
 		).format(doctype=ctx["doctype"], name=ctx["name"])
+	elif ctx.get("view") == "list" and ctx.get("doctype"):
+		filt_note = f" with active filters: {json.dumps(ctx['filters'])}" if ctx.get("filters") else ""
+		prompt += (
+			f"\nThe user currently has the {ctx['doctype']} List View open{filt_note}. "
+			"That is optional context (use these filters if they say 'this list' or 'chart this')."
+		)
+	elif ctx.get("view") == "report" and ctx.get("report"):
+		filt_note = f" with active filters: {json.dumps(ctx['filters'])}" if ctx.get("filters") else ""
+		prompt += (
+			f"\nThe user currently has the Report '{ctx['report']}' open{filt_note}. "
+			"That is optional context (use this report/filters if they say 'this report' or 'chart this')."
+		)
+	elif ctx.get("view") == "dashboard" and ctx.get("dashboard"):
+		prompt += (
+			f"\nThe user currently has Dashboard '{ctx['dashboard']}' open. "
+			"That is optional context, not a restriction on the question."
+		)
+	if skill and skill.get("prompt_template"):
+		prompt += (
+			f"\n\nActive Analytics Skill (/{skill.get('slug', '')} — {skill.get('title', '')}):\n"
+			f"{skill['prompt_template']}"
+		)
 	return prompt
 
 
@@ -520,8 +568,32 @@ def _parse_context(context: str | None) -> dict:
 			return {}
 	if not isinstance(data, dict):
 		return {}
-	return {
-		"doctype": (data.get("doctype") or "")[:140],
-		"name": (data.get("name") or "")[:140],
-		"route": (data.get("route") or "")[:240],
+	out = {
+		"doctype": str(data.get("doctype") or "").strip()[:140],
+		"name": str(data.get("name") or "").strip()[:140],
+		"route": str(data.get("route") or "").strip()[:240],
+		"view": str(data.get("view") or "").strip().lower()[:32],
+		"report": str(data.get("report") or "").strip()[:140],
+		"dashboard": str(data.get("dashboard") or "").strip()[:140],
 	}
+	raw_filters = data.get("filters")
+	if isinstance(raw_filters, list) and raw_filters:
+		clean_list = []
+		for item in raw_filters[:10]:
+			if isinstance(item, (list, tuple)) and 3 <= len(item) <= 4:
+				clean_list.append([str(x)[:120] if not isinstance(x, (int, float, bool)) else x for x in item])
+		if clean_list:
+			out["filters"] = clean_list
+	elif isinstance(raw_filters, dict) and raw_filters:
+		clean_dict = {}
+		for k, v in list(raw_filters.items())[:15]:
+			key = str(k or "").strip()[:80]
+			if not key or v in (None, "", []):
+				continue
+			if isinstance(v, (str, int, float, bool)):
+				clean_dict[key] = str(v)[:140] if isinstance(v, str) else v
+			elif isinstance(v, list):
+				clean_dict[key] = [str(x)[:80] for x in v[:6]]
+		if clean_dict:
+			out["filters"] = clean_dict
+	return out

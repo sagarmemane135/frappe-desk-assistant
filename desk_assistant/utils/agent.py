@@ -1,17 +1,20 @@
 # Copyright (c) 2026, Desk Assistant and contributors
 # For license information, please see license.txt
 
+from dataclasses import replace
 import json
 import time
 
 from desk_assistant.utils.audit import log_tool
 from desk_assistant.providers import complete_chat, complete_chat_iter
-from desk_assistant.providers.base import Completion, LLMConfig
+from desk_assistant.providers.base import Completion, LLMConfig, ProviderError
 from desk_assistant.tools.guard import max_tool_rounds
 from desk_assistant.tools.runner import SCHEMAS, run_tool
 
 LIMIT_MESSAGE = "I reached the lookup limit. Ask a narrower question, or try again."
 REPETITION_NOTE = "\n\n*(Stopped repetitive output from this model — try Retry or switch to another model.)*"
+MAX_LOOP_TOOL_CHARS = 24000
+RECOVERY_TOOL_CHARS = 10000
 
 
 def run_agent(
@@ -71,46 +74,78 @@ def iter_agent(
 	text = ""
 	logged = []
 	traces = []
+	seen_calls: set[str] = set()
+	recovered_token_limit = False
 
-	for step in range(rounds + 1):
-		round_tools = tools if step < rounds else None
-		result = None
+	def _run_llm_round(cur_config: LLMConfig, cur_tools):
 		if stream:
-			# Stream every round. The first call still offers tools, so a text
-			# answer (no tool_calls) must not wait for the "last" round.
 			round_buf: list[str] = []
 			loop_aborted = False
-			gen = complete_chat_iter(config, messages, system=system, tools=round_tools)
+			gen = complete_chat_iter(cur_config, messages, system=system, tools=cur_tools)
+			res = None
 			try:
 				for item in gen:
 					if isinstance(item, Completion):
-						result = item
+						res = item
 					elif item:
 						round_buf.append(item)
 						joined = "".join(round_buf)
 						if _has_repetition_loop(joined):
 							loop_aborted = True
 							cleaned = _trim_repetition_tail(joined) + REPETITION_NOTE
-							result = Completion(text=cleaned)
-							yield {"type": "delta", "text": REPETITION_NOTE}
+							res = Completion(text=cleaned)
+							yield ("delta", REPETITION_NOTE)
 							break
-						yield {"type": "delta", "text": item}
+						yield ("delta", item)
 			finally:
 				if loop_aborted and hasattr(gen, "close"):
 					try:
 						gen.close()
 					except Exception:
 						pass
+			yield ("result", res)
 		else:
-			result = complete_chat(config, messages, system=system, tools=round_tools)
-			if result and result.text and _has_repetition_loop(result.text):
-				result = Completion(
-					text=_trim_repetition_tail(result.text) + REPETITION_NOTE,
-					token_in=result.token_in,
-					token_out=result.token_out,
-					tool_calls=result.tool_calls,
-					vendor_content=result.vendor_content,
+			res = complete_chat(cur_config, messages, system=system, tools=cur_tools)
+			if res and res.text and _has_repetition_loop(res.text):
+				res = Completion(
+					text=_trim_repetition_tail(res.text) + REPETITION_NOTE,
+					token_in=res.token_in,
+					token_out=res.token_out,
+					tool_calls=res.tool_calls,
+					vendor_content=res.vendor_content,
 				)
+			yield ("result", res)
+
+	for step in range(rounds + 1):
+		if step > 0:
+			_compact_tool_messages(messages, budget=MAX_LOOP_TOOL_CHARS)
+		round_tools = tools if step < rounds else None
+		result = None
+		try:
+			for kind, val in _run_llm_round(config, round_tools):
+				if kind == "delta":
+					yield {"type": "delta", "text": val}
+				else:
+					result = val
+		except ProviderError as exc:
+			if (
+				step > 0
+				and not recovered_token_limit
+				and "ran out of tokens" in str(exc).lower()
+			):
+				recovered_token_limit = True
+				_compact_tool_messages(messages, budget=RECOVERY_TOOL_CHARS, keep_recent=1)
+				bumped = min(16384, max(config.max_tokens * 2, 4096))
+				retry_cfg = replace(config, max_tokens=bumped) if bumped > config.max_tokens else config
+				if stream:
+					yield {"type": "status", "text": "Compacting tool context and retrying…"}
+				for kind, val in _run_llm_round(retry_cfg, None):
+					if kind == "delta":
+						yield {"type": "delta", "text": val}
+					else:
+						result = val
+			else:
+				raise
 		if result is None:
 			break
 		token_in += result.token_in
@@ -132,6 +167,7 @@ def iter_agent(
 			call_id = call.get("id") or f"call_{step}_{idx_in_round}_{tool_name}"
 			safe_args = _safe_tool_args(call.get("arguments"))
 			label = _tool_label(tool_name, safe_args)
+			call_sig = _tool_call_signature(tool_name, safe_args)
 			started = time.monotonic()
 			if stream:
 				yield {
@@ -142,9 +178,16 @@ def iter_agent(
 					"args": safe_args,
 				}
 				yield {"type": "status", "text": f"Running {label}…"}
-			payload = run_tool(tool_name, call.get("arguments"))
+			if call_sig in seen_calls:
+				payload = {
+					"cached_in_turn": True,
+					"note": "Exact same tool call already ran earlier in this turn; reuse that result or adjust filters.",
+				}
+			else:
+				seen_calls.add(call_sig)
+				payload = run_tool(tool_name, call.get("arguments"))
 			duration_ms = int((time.monotonic() - started) * 1000)
-			if session:
+			if session and not payload.get("cached_in_turn"):
 				log_tool(
 					session,
 					tool_name,
@@ -165,7 +208,7 @@ def iter_agent(
 				"error": err_str,
 			}
 			traces.append(trace)
-			payload_json = json.dumps(payload, default=str)
+			payload_json = json.dumps(payload, default=str, separators=(",", ":"), ensure_ascii=False)
 			tool_row = {
 				"tool_name": tool_name,
 				"tool_payload": payload,
@@ -201,6 +244,71 @@ def iter_agent(
 			"tools": traces,
 		},
 	}
+
+
+def _tool_call_signature(tool_name: str, safe_args: dict) -> str:
+	try:
+		return f"{tool_name}:{json.dumps(safe_args, sort_keys=True, default=str, separators=(',', ':'))}"
+	except Exception:
+		return f"{tool_name}:{safe_args}"
+
+
+def _shrink_tool_content(content: str, tool_name: str) -> str:
+	"""Compact an older tool result JSON while keeping key metadata, schema names, and top rows."""
+	if len(content) <= 900:
+		return content
+	try:
+		data = json.loads(content)
+	except (TypeError, json.JSONDecodeError):
+		return content[:900] + "…"
+	if not isinstance(data, dict):
+		return content[:900] + "…"
+	slim: dict = {"compacted": True}
+	for k in ("doctype", "parent_doctype", "report", "name", "error", "message", "hint", "group_by", "truncated"):
+		if k in data and data[k] not in (None, "", []):
+			slim[k] = data[k]
+	if isinstance(data.get("rows"), list):
+		slim["row_count"] = len(data["rows"])
+		slim["sample_rows"] = data["rows"][:3]
+	if isinstance(data.get("doctypes"), list):
+		slim["doctypes"] = [
+			(d.get("name") if isinstance(d, dict) else d) for d in data["doctypes"][:12]
+		]
+	if isinstance(data.get("reports"), list):
+		slim["reports"] = [
+			(r.get("name") if isinstance(r, dict) else r) for r in data["reports"][:8]
+		]
+	if isinstance(data.get("fields"), list):
+		slim["fields"] = [
+			(f.get("fieldname") if isinstance(f, dict) else f) for f in data["fields"][:30]
+		]
+	if isinstance(data.get("comparison"), dict):
+		slim["comparison"] = {
+			k: data["comparison"][k]
+			for k in ("mode", "current_range", "previous_range", "deltas")
+			if k in data["comparison"]
+		}
+	out = json.dumps(slim, default=str, separators=(",", ":"), ensure_ascii=False)
+	return out if len(out) < len(content) else content[:1200] + "…"
+
+
+def _compact_tool_messages(messages: list[dict], *, budget: int = MAX_LOOP_TOOL_CHARS, keep_recent: int = 2) -> None:
+	"""Keep the most recent tool messages intact and shrink older ones when total tool chars exceed budget."""
+	tool_indices = [i for i, m in enumerate(messages) if isinstance(m, dict) and m.get("role") == "tool"]
+	if len(tool_indices) <= keep_recent:
+		return
+	total = sum(len(str(messages[i].get("content") or "")) for i in tool_indices)
+	if total <= budget:
+		return
+	older = tool_indices[:-keep_recent] if keep_recent > 0 else tool_indices
+	for idx in older:
+		if total <= budget:
+			break
+		raw = str(messages[idx].get("content") or "")
+		shrunk = _shrink_tool_content(raw, str(messages[idx].get("name") or ""))
+		if len(shrunk) < len(raw):
+			messages[idx]["content"] = shrunk
+			total -= len(raw) - len(shrunk)
 
 
 def _safe_tool_args(arguments) -> dict:

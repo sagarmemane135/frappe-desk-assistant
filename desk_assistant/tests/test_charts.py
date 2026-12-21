@@ -10,6 +10,8 @@ class TestChartsPrompt(FrappeTestCase):
 
 		self.assertIn("```chart", SYSTEM_PROMPT)
 		self.assertIn('"type":"bar"', SYSTEM_PROMPT)
+		self.assertIn('"datasets"', SYSTEM_PROMPT)
+		self.assertIn("```kpi", SYSTEM_PROMPT)
 		self.assertIn("do not invent", SYSTEM_PROMPT.lower())
 		self.assertIn("do not add a markdown table unless", SYSTEM_PROMPT.lower())
 		self.assertIn("do not add a chart unless", SYSTEM_PROMPT.lower())

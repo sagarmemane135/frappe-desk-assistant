@@ -17,7 +17,7 @@ add_to_apps_screen = [
 	}
 ]
 
-app_include_css = "desk_assistant.bundle.css"
+app_include_css = ["desk_assistant.bundle.css", "analytics_ui.bundle.css"]
 app_include_js = "desk_assistant.bundle.js"
 
 after_install = "desk_assistant.install.after_install"
@@ -31,12 +31,14 @@ extend_bootinfo = "desk_assistant.boot.extend_bootinfo"
 permission_query_conditions = {
 	"User AI Settings": "desk_assistant.permissions.get_user_ai_settings_query",
 	"AI Chat Session": "desk_assistant.permissions.get_chat_session_query",
+	"AI Saved Widget": "desk_assistant.permissions.get_saved_widget_query",
 }
 
 has_permission = {
 	"User AI Settings": "desk_assistant.permissions.has_user_ai_settings_permission",
 	"AI Chat Session": "desk_assistant.permissions.has_chat_session_permission",
 	"AI Assistant Audit Log": "desk_assistant.permissions.has_audit_log_permission",
+	"AI Saved Widget": "desk_assistant.permissions.has_saved_widget_permission",
 }
 
 doctype_js = {
@@ -48,6 +50,7 @@ scheduler_events = {
 	"daily": [
 		"desk_assistant.utils.audit.clean_audit_logs",
 		"desk_assistant.utils.sessions.clean_old_sessions",
+		"desk_assistant.utils.digests.enqueue_due_digests",
 	],
 }
 

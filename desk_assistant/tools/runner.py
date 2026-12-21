@@ -7,11 +7,11 @@ import json
 import frappe
 
 from desk_assistant.permissions import user_can_use_assistant
-from desk_assistant.tools import aggregate, discover, get_doc, get_me, get_meta, query, report, search
+from desk_assistant.tools import aggregate, discover, get_doc, get_me, get_meta, query, report, search, workflow
 
 MAX_RESULT_CHARS = 16000
 TOOL_CACHE_SECONDS = 30
-CACHEABLE_TOOLS = frozenset({"discover", "aggregate", "query", "run_report", "get_meta", "search"})
+CACHEABLE_TOOLS = frozenset({"discover", "aggregate", "query", "run_report", "get_meta", "search", "workflow_info"})
 
 SCHEMAS = [
 	{
@@ -62,15 +62,30 @@ SCHEMAS = [
 	{
 		"name": "aggregate",
 		"description": (
-			"Exact permission-safe counts, sums, averages, min/max, distinct counts, group-bys, and time-series trends "
-			"(year/quarter/month/day) across ANY DocType — never limited by row sampling. "
+			"Exact permission-safe counts, sums, averages, min/max, distinct counts, group-bys, time-series trends "
+			"(year/quarter/month/day), child-table rollups (via parent_doctype + parent_filters), and period-over-period "
+			"comparisons (compare_period='previous_period' or 'previous_year' when a date 'between' filter is set). "
 			"Prefer aggregate over query whenever answering 'how many', 'total', 'breakdown by X', 'top N by amount', "
-			"or building bar/line/pie chart data."
+			"YoY/MoM deltas, or building bar/line/pie chart data."
 		),
 		"parameters": {
 			"type": "object",
 			"properties": {
 				"doctype": {"type": "string"},
+				"parent_doctype": {
+					"type": "string",
+					"description": "Optional parent DocType when aggregating a child table (e.g. doctype='Sales Invoice Item', parent_doctype='Sales Invoice').",
+				},
+				"parent_filters": {
+					"type": "array",
+					"description": "Optional filters applied to parent_doctype when aggregating a child table (e.g. [['docstatus','=','1'], ['posting_date','between',['2025-07-01','2026-06-30']]]).",
+					"items": {"type": "array", "items": {"type": "string"}},
+				},
+				"compare_period": {
+					"type": "string",
+					"enum": ["previous_period", "previous_year"],
+					"description": "Optional period-over-period comparison when a date 'between' filter is present; returns previous_rows and exact deltas/delta_pct.",
+				},
 				"metrics": {
 					"type": "array",
 					"description": (
@@ -207,6 +222,27 @@ SCHEMAS = [
 			"required": ["report"],
 		},
 	},
+	{
+		"name": "workflow_info",
+		"description": (
+			"Read-only Frappe Workflow awareness. Use mode='pending_approvals' to find documents awaiting the signed-in "
+			"user's workflow action (with counts by DocType/state and document links), mode='overview' to list active "
+			"workflows on the site, mode='schema' (with doctype) for workflow states/transitions/roles, or "
+			"mode='document' (with doctype + name) for a specific record's current state and next allowed actions."
+		),
+		"parameters": {
+			"type": "object",
+			"properties": {
+				"mode": {
+					"type": "string",
+					"enum": ["overview", "pending_approvals", "schema", "document"],
+				},
+				"doctype": {"type": "string", "description": "Optional DocType filter (required for schema/document)."},
+				"name": {"type": "string", "description": "Document name (required for mode='document')."},
+				"limit": {"type": "integer", "description": "Max pending documents to return."},
+			},
+		},
+	},
 ]
 
 HANDLERS = {
@@ -218,6 +254,7 @@ HANDLERS = {
 	"get_doc": get_doc.run,
 	"get_me": get_me.run,
 	"run_report": report.run,
+	"workflow_info": workflow.run,
 }
 
 
@@ -269,17 +306,36 @@ def _parse_args(arguments) -> dict:
 	return {}
 
 
+def _compact_json(obj) -> str:
+	return json.dumps(obj, default=str, separators=(",", ":"), ensure_ascii=False)
+
+
+def _strip_empty_row_keys(rows: list) -> list:
+	cleaned = []
+	for row in rows:
+		if isinstance(row, dict):
+			cleaned.append({k: v for k, v in row.items() if v not in (None, "")})
+		else:
+			cleaned.append(row)
+	return cleaned
+
+
 def _cap(payload: dict) -> dict:
-	raw = json.dumps(payload, default=str)
+	raw = _compact_json(payload)
 	if len(raw) <= MAX_RESULT_CHARS:
 		return payload
 	if isinstance(payload.get("rows"), list):
-		for cap_n in (20, 10, 5):
-			slim = dict(payload)
-			slim["rows"] = payload["rows"][:cap_n]
+		# First strip None/empty fields from rows — often shrinks wide tables by 30-50% without dropping any rows
+		stripped = dict(payload)
+		stripped["rows"] = _strip_empty_row_keys(payload["rows"])
+		if len(_compact_json(stripped)) <= MAX_RESULT_CHARS:
+			return stripped
+		for cap_n in (25, 15, 10, 5):
+			slim = dict(stripped)
+			slim["rows"] = stripped["rows"][:cap_n]
 			slim["truncated"] = True
 			slim["note"] = "Result truncated to fit context."
-			if len(json.dumps(slim, default=str)) <= MAX_RESULT_CHARS:
+			if len(_compact_json(slim)) <= MAX_RESULT_CHARS:
 				return slim
 	if isinstance(payload.get("fields"), list):
 		for cap_n in (80, 40):
@@ -287,7 +343,7 @@ def _cap(payload: dict) -> dict:
 			slim["fields"] = payload["fields"][:cap_n]
 			slim["truncated"] = True
 			slim["note"] = "Field list truncated. Pass search='<keyword>' to locate other fields."
-			if len(json.dumps(slim, default=str)) <= MAX_RESULT_CHARS:
+			if len(_compact_json(slim)) <= MAX_RESULT_CHARS:
 				return slim
 	if isinstance(payload.get("doc"), dict):
 		slim = dict(payload)

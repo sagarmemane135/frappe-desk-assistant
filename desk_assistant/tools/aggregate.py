@@ -1,10 +1,12 @@
 # Copyright (c) 2026, Desk Assistant and contributors
 # For license information, please see license.txt
 
+from datetime import date, timedelta
 import re
 
 import frappe
 from frappe.model.db_query import DatabaseQuery
+from frappe.utils import getdate
 
 from desk_assistant.tools.guard import desk_path, guard_doctype, max_rows
 from desk_assistant.tools.query import (
@@ -17,18 +19,143 @@ from desk_assistant.utils.security import SECRET_FIELDNAMES, is_blocked_doctype,
 
 ALLOWED_OPS = frozenset({"count", "sum", "avg", "min", "max", "count_distinct"})
 ALL_GRANULARITIES = frozenset({"year", "quarter", "month", "day"})
+COMPARE_MODES = frozenset({"previous_period", "previous_year"})
 ALIAS_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 MAX_METRICS = 8
 MAX_GROUP_BY = 4
+MAX_PARENT_NAMES = 5000
 
 
 def run(args: dict) -> dict:
-	"""Permission-safe exact counts, sums, averages, min/max, group-bys, and date-bucketed trends."""
+	"""Permission-safe exact counts, sums, averages, min/max, group-bys, date trends,
+	child-table rollups (via parent_doctype + parent_filters), and period-over-period comparisons."""
 	doctype = (args.get("doctype") or "").strip()
-	err = guard_doctype(doctype)
-	if err:
-		return err
+	parent_doctype = (args.get("parent_doctype") or "").strip()
+	compare_period = str(args.get("compare_period") or "").strip().lower()
+	if compare_period and compare_period not in COMPARE_MODES:
+		return {
+			"error": "invalid",
+			"message": "compare_period must be 'previous_period' or 'previous_year'.",
+		}
 
+	if parent_doctype:
+		perr = _guard_child_table(doctype, parent_doctype)
+		if perr:
+			return perr
+	else:
+		err = guard_doctype(doctype)
+		if err:
+			return err
+
+	res = _run_single(doctype, args, parent_doctype=parent_doctype)
+	if res.get("error") or not compare_period:
+		return res
+
+	# Period-over-period comparison when a `between` date filter is present
+	filter_key = "parent_filters" if parent_doctype else "filters"
+	raw_filters = args.get(filter_key)
+	shifted, current_range, prev_range = _shift_date_between_filter(raw_filters, compare_period)
+	if shifted is None:
+		return res
+
+	prev_args = dict(args)
+	prev_args[filter_key] = shifted
+	prev_args.pop("compare_period", None)
+	prev_res = _run_single(doctype, prev_args, parent_doctype=parent_doctype)
+	if prev_res.get("error"):
+		return res
+
+	comparison = {
+		"mode": compare_period,
+		"current_range": current_range,
+		"previous_range": prev_range,
+		"previous_rows": prev_res.get("rows") or [],
+	}
+	# Compute exact metric deltas for non-grouped (scalar KPI) queries
+	if not res.get("group_by"):
+		cur_row = (res.get("rows") or [{}])[0] or {}
+		prev_row = (prev_res.get("rows") or [{}])[0] or {}
+		deltas = {}
+		for k, v in cur_row.items():
+			if isinstance(v, (int, float)):
+				pv = prev_row.get(k)
+				pv_num = float(pv) if isinstance(pv, (int, float)) else 0.0
+				cv_num = float(v)
+				diff = cv_num - pv_num
+				pct = round((diff / pv_num) * 100.0, 2) if pv_num else None
+				deltas[k] = {
+					"current": cv_num,
+					"previous": pv_num,
+					"delta": round(diff, 2),
+					"delta_pct": pct,
+				}
+		comparison["deltas"] = deltas
+	res["comparison"] = comparison
+	return res
+
+
+def _guard_child_table(doctype: str, parent_doctype: str) -> dict | None:
+	perr = guard_doctype(parent_doctype, "read")
+	if perr:
+		return perr
+	if not doctype or not frappe.db.exists("DocType", doctype):
+		return {"error": "not_found", "doctype": doctype}
+	child_meta = frappe.get_meta(doctype)
+	if not child_meta.istable:
+		return {
+			"error": "invalid",
+			"message": f"'{doctype}' is not a child table DocType. Omit parent_doctype to query it directly.",
+		}
+	parent_meta = frappe.get_meta(parent_doctype)
+	table_targets = {df.options for df in parent_meta.get_table_fields() if df.options}
+	if doctype not in table_targets:
+		return {
+			"error": "invalid",
+			"message": f"'{doctype}' is not a child table of '{parent_doctype}'.",
+		}
+	return None
+
+
+def _shift_date(d: date, mode: str, span_days: int) -> date:
+	if mode == "previous_year":
+		try:
+			return d.replace(year=d.year - 1)
+		except ValueError:
+			# Feb 29 -> Feb 28
+			return d.replace(year=d.year - 1, day=28)
+	return d - timedelta(days=span_days)
+
+
+def _shift_date_between_filter(raw_filters, mode: str):
+	if not isinstance(raw_filters, list):
+		return None, None, None
+	for idx, item in enumerate(raw_filters):
+		if not isinstance(item, (list, tuple)) or len(item) < 3:
+			continue
+		if len(item) == 4:
+			dt, field, op, val = item
+		else:
+			dt, field, op, val = None, item[0], item[1], item[2]
+		if str(op or "").strip().lower() != "between":
+			continue
+		if not isinstance(val, (list, tuple)) or len(val) != 2:
+			continue
+		try:
+			start_d = getdate(val[0])
+			end_d = getdate(val[1])
+		except Exception:
+			continue
+		span_days = max(1, (end_d - start_d).days + 1)
+		p_start = _shift_date(start_d, mode, span_days)
+		p_end = _shift_date(end_d, mode, span_days)
+		shifted = list(raw_filters)
+		new_val = [p_start.isoformat(), p_end.isoformat()]
+		shifted[idx] = [dt, field, "between", new_val] if dt else [field, "between", new_val]
+		return shifted, [start_d.isoformat(), end_d.isoformat()], new_val
+	return None, None, None
+
+
+def _run_single(doctype: str, args: dict, *, parent_doctype: str = "") -> dict:
 	readable, by_name = _readable_fields(doctype)
 
 	# 1. Parse and validate group_by fields
@@ -43,6 +170,8 @@ def run(args: dict) -> dict:
 	date_mode = ""
 	date_field = str(args.get("date_field") or "").strip().strip("`")
 	granularity = str(args.get("date_granularity") or "").strip().lower()
+	if date_field and not granularity and args.get("compare_period"):
+		date_field = ""
 	if date_field or granularity:
 		if not date_field or not granularity:
 			return {
@@ -91,6 +220,44 @@ def run(args: dict) -> dict:
 	if oerr:
 		return oerr
 
+	# 4b. Optional child-table parent scoping (enforces full user/role permissions on parent_doctype)
+	parent_truncated = False
+	if parent_doctype:
+		pfilters, pferr = _sanitize_filters(
+			parent_doctype, args.get("parent_filters"), "parent_filters"
+		)
+		if pferr:
+			return pferr
+		pquery = DatabaseQuery(parent_doctype, user=frappe.session.user)
+		try:
+			parent_rows = pquery.execute(
+				fields=["name"],
+				filters=pfilters,
+				limit=MAX_PARENT_NAMES + 1,
+				ignore_permissions=False,
+				user=frappe.session.user,
+				as_list=True,
+			)
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			return {"error": "permission_denied", "doctype": parent_doctype}
+		except Exception as exc:
+			frappe.clear_messages()
+			return {"error": "aggregate_failed", "doctype": parent_doctype, "message": str(exc)[:240]}
+		parent_truncated = len(parent_rows) > MAX_PARENT_NAMES
+		parent_names = [row[0] for row in parent_rows[:MAX_PARENT_NAMES] if row and row[0]]
+		if not parent_names:
+			return {
+				"doctype": doctype,
+				"parent_doctype": parent_doctype,
+				"rows": [],
+				"truncated": False,
+				"group_by": ([date_alias] if date_alias else []) + group_fields,
+			}
+		filters = list(filters or [])
+		filters.append(["parenttype", "=", parent_doctype])
+		filters.append(["parent", "in", parent_names])
+
 	# 5. Assemble select fields, group_by clause, and order_by
 	select_fields: list[str] = []
 	group_clauses: list[str] = []
@@ -129,7 +296,7 @@ def run(args: dict) -> dict:
 			group_by=group_by_sql,
 			order_by=order_by,
 			limit=limit + 1 if group_clauses else 1,
-			ignore_permissions=False,
+			ignore_permissions=bool(parent_doctype),
 			user=frappe.session.user,
 			as_list=False,
 		)
@@ -177,12 +344,15 @@ def run(args: dict) -> dict:
 		if link_target and row.get(link_field):
 			row["desk_path"] = desk_path(link_target, row[link_field])
 
-	return {
+	out = {
 		"doctype": doctype,
 		"rows": rows,
-		"truncated": truncated,
+		"truncated": truncated or parent_truncated,
 		"group_by": ([date_alias] if date_alias else []) + group_fields,
 	}
+	if parent_doctype:
+		out["parent_doctype"] = parent_doctype
+	return out
 
 
 def _parse_group_by(doctype: str, raw, readable: set[str]) -> tuple[list[str], dict | None]:

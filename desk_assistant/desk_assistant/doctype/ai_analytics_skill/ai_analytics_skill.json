@@ -1,0 +1,122 @@
+{
+ "actions": [],
+ "autoname": "field:slug",
+ "creation": "2026-12-19 13:05:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "slug",
+  "category",
+  "column_break_1",
+  "enabled",
+  "role",
+  "section_break_prompt",
+  "description",
+  "prompt_template"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1
+  },
+  {
+   "description": "Lowercase command name used with / (e.g. my-report)",
+   "fieldname": "slug",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Slug",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Category",
+   "description": "Optional free-text group shown in the / picker (e.g. Sales, Finance, Operations)."
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "description": "Optional. If set, only users with this Role (or AI Assistant Manager) can see and run this skill.",
+   "fieldname": "role",
+   "fieldtype": "Link",
+   "label": "Allowed Role",
+   "options": "Role"
+  },
+  {
+   "fieldname": "section_break_prompt",
+   "fieldtype": "Section Break",
+   "label": "Analytics Playbook"
+  },
+  {
+   "description": "Short 1-line description shown in the / skill picker.",
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description",
+   "reqd": 1
+  },
+  {
+   "description": "Exact analytics instructions (DocTypes, metrics, filters, KPI/chart layout) used when a user invokes /<slug>.",
+   "fieldname": "prompt_template",
+   "fieldtype": "Long Text",
+   "label": "Prompt Instructions",
+   "reqd": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-19 13:05:00.000000",
+ "modified_by": "Administrator",
+ "module": "Desk Assistant",
+ "name": "AI Analytics Skill",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "AI Assistant Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "AI Assistant User"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title"
+}

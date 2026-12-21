@@ -248,10 +248,11 @@ def public_session(
 				item["images"] = refs
 		messages.append(item)
 
+	window_tools = []
 	if oldest_idx is not None and newest_idx is not None:
 		window_tools = frappe.db.sql(
 			"""
-			SELECT idx, tool_name, content, tool_payload
+			SELECT idx, role, tool_name, content, tool_payload
 			FROM `tabAI Chat Message`
 			WHERE parent = %s
 			  AND parenttype = 'AI Chat Session'
@@ -277,19 +278,8 @@ def public_session(
 						msg["tools"] = turn_traces
 				prev_msg_idx = cur_idx
 
-	tool_rows = frappe.db.sql(
-		"""
-		SELECT role, tool_payload
-		FROM `tabAI Chat Message`
-		WHERE parent = %s
-		  AND parenttype = 'AI Chat Session'
-		  AND role = 'tool'
-		ORDER BY idx DESC
-		LIMIT 40
-		""",
-		(session,),
-		as_dict=True,
-	)
+	# Reuse already-fetched window_tools for citations instead of running a second full tool_payload query
+	tool_rows = list(reversed(window_tools[-40:])) if window_tools else []
 	return {
 		"session": session,
 		"title": meta.get("title") or "",

@@ -68,4 +68,9 @@ def run(args: dict) -> dict:
 	if total > 120:
 		out["truncated"] = True
 		out["note"] = "Showing 120 key/custom fields. Pass search='<keyword>' to inspect other fields."
+	from desk_assistant.tools.workflow import get_workflow_summary
+
+	wf = get_workflow_summary(doctype)
+	if wf:
+		out["workflow"] = wf
 	return out
