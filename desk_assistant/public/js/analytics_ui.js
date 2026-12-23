@@ -1375,129 +1375,178 @@ frappe.provide("desk_assistant");
 		};
 	}
 
-	da.find_live_tool_for_el = function (el, widget_type, visual_spec, title) {
+	da._format_tool_source_label = function (t) {
+		const args = (t && t.args) || {};
+		const dt = args.doctype || args.report || "";
+		const parts = [__("Live") + ": " + t.tool];
+		if (dt) parts.push(dt);
+		if (args.group_by) parts.push(__("by {0}", [args.group_by]));
+		else if (args.date_granularity) parts.push(__("by {0}", [args.date_granularity]));
+		if (args.limit && t.tool === "query") parts.push("(limit " + args.limit + ")");
+		return parts.join(" · ");
+	};
+
+	da.collect_live_tool_candidates = function (el, widget_type, visual_spec, title) {
 		const $bubble = $(el).closest(".desk-assistant-bubble");
-		const tools = ($bubble.length && $bubble.data("daTools")) || [];
 		const allowed = { aggregate: 1, run_report: 1, query: 1 };
-		const candidates = tools.filter(function (t) {
-			return t && allowed[t.tool] && t.args && !t.error;
-		});
-		if (!candidates.length) {
-			return { tool_name: "", tool_args: null };
-		}
-		// KPI blocks often combine multiple separate tool calls; don't overwrite them with a single tool
-		if (widget_type === "KPI") {
-			return { tool_name: "", tool_args: null };
+		const seen = {};
+		const all = [];
+
+		const add_from = function ($b, turn_distance) {
+			const list = ($b && $b.length && $b.data("daTools")) || [];
+			list.forEach(function (t) {
+				if (!t || !allowed[t.tool] || !t.args || !Object.keys(t.args).length || t.error) {
+					return;
+				}
+				const args = t.args || {};
+				const is_grouped_agg = t.tool === "aggregate" && !!(args.group_by || args.date_field);
+				const is_scalar_agg = t.tool === "aggregate" && !is_grouped_agg;
+				// Scalar 1-row aggregates never hydrate Chart/Table widgets cleanly
+				if ((widget_type === "Chart" || widget_type === "Table") && is_scalar_agg) {
+					return;
+				}
+				const sig = t.tool + ":" + JSON.stringify(args);
+				if (seen[sig]) {
+					return;
+				}
+				seen[sig] = true;
+				all.push({
+					tool_name: t.tool,
+					tool_args: args,
+					label: da._format_tool_source_label(t),
+					turn_distance: turn_distance,
+				});
+			});
+		};
+
+		add_from($bubble, 0);
+		if ($bubble.length) {
+			const $prev = $bubble.prevAll(".desk-assistant-bubble.assistant");
+			for (let i = 0; i < Math.min($prev.length, 3); i++) {
+				add_from($prev.eq(i), i + 1);
+			}
 		}
 
-		// Build hint tokens from title + headers/labels to pick the exact matching DocType/tool
+		// Pick best pre-selected default (still editable by the user in the dialog!)
 		const headers =
 			visual_spec && Array.isArray(visual_spec.headers)
 				? visual_spec.headers.map(function (h) {
 						return String(h || "").toLowerCase();
 					})
 				: [];
-		const hints = [String(title || ""), headers.join(" ")];
-		if (visual_spec && typeof visual_spec === "object" && visual_spec.title) {
-			hints.push(String(visual_spec.title));
-		}
-		const hint_text = hints.join(" ").toLowerCase();
+		const hint_text = [
+			String(title || ""),
+			headers.join(" "),
+			visual_spec && visual_spec.title ? String(visual_spec.title) : "",
+		]
+			.join(" ")
+			.toLowerCase();
 
-		// Multi-series charts built by combining multiple separate tool calls shouldn't be overwritten by 1 tool
-		const is_multi_series_chart =
+		const is_multi_series =
 			widget_type === "Chart" &&
 			visual_spec &&
 			Array.isArray(visual_spec.datasets) &&
 			visual_spec.datasets.length > 1;
 
-		let best = null;
-		let best_score = -1;
-		candidates.forEach(function (t, idx) {
-			const args = t.args || {};
-			const is_grouped_agg = t.tool === "aggregate" && !!(args.group_by || args.date_field);
-			const is_scalar_agg = t.tool === "aggregate" && !is_grouped_agg;
-			let score = 0;
-
-			if (widget_type === "Table") {
-				// Tables come from query, run_report, or grouped aggregate — never a 1-row scalar aggregate
-				if (is_scalar_agg) {
-					return;
-				}
-				if (t.tool === "query") {
-					score += headers.length >= 4 ? 75 : 40;
-					// Bonus for matching requested query fields against table headers
-					if (Array.isArray(args.fields)) {
-						args.fields.forEach(function (f) {
-							const fn = String(f || "").toLowerCase().replace(/_/g, " ");
-							if (fn && headers.some(function (h) { return h.includes(fn) || fn.includes(h); })) {
-								score += 10;
-							}
-						});
-					}
-				} else if (t.tool === "run_report") {
-					score += 45;
-				} else if (is_grouped_agg) {
-					score += headers.length <= 3 ? 45 : 15;
-				}
-			} else if (widget_type === "Chart") {
-				if (is_scalar_agg) {
-					return;
-				}
-				// If chart has multiple series, only bind a live tool if that single tool actually produces multiple metrics
-				if (is_multi_series_chart) {
+		let best_idx = -1;
+		let best_score = 0;
+		if (widget_type !== "KPI") {
+			all.forEach(function (c, idx) {
+				const args = c.tool_args || {};
+				const is_grouped_agg = c.tool_name === "aggregate" && !!(args.group_by || args.date_field);
+				if (is_multi_series && c.tool_name === "aggregate") {
 					const metrics = Array.isArray(args.metrics) ? args.metrics : [];
-					if (t.tool === "aggregate" && metrics.length < 2) {
-						return;
-					}
+					if (metrics.length < 2) return;
 				}
-				if (is_grouped_agg) score += 40;
-				else if (t.tool === "run_report") score += 25;
-				else if (t.tool === "query") score += 15;
-			}
-
-			const dt = String(args.doctype || args.report || "").toLowerCase();
-			if (dt && hint_text.includes(dt)) {
-				score += 50;
-			}
-			const gb = String(args.group_by || "").toLowerCase();
-			if (gb && headers.length <= 3 && hint_text.includes(gb)) {
-				score += 20;
-			}
-			// Tie-break slightly toward later calls
-			score += idx * 0.01;
-			if (score > best_score) {
-				best_score = score;
-				best = t;
-			}
-		});
-
-		if (!best) {
-			return { tool_name: "", tool_args: null };
+				let score = 0;
+				if (widget_type === "Table") {
+					if (c.tool_name === "query") score += headers.length >= 4 ? 75 : 40;
+					else if (c.tool_name === "run_report") score += 45;
+					else if (is_grouped_agg) score += headers.length <= 3 ? 45 : 15;
+				} else if (widget_type === "Chart") {
+					if (is_grouped_agg) score += 45;
+					else if (c.tool_name === "run_report") score += 25;
+					else if (c.tool_name === "query") score += 20;
+				}
+				const dt = String(args.doctype || args.report || "").toLowerCase();
+				if (dt && hint_text.includes(dt)) score += 50;
+				// Strongly prefer tools from the current bubble over earlier turns
+				score -= c.turn_distance * 30;
+				if (score > best_score) {
+					best_score = score;
+					best_idx = idx;
+				}
+			});
 		}
-		return { tool_name: best.tool, tool_args: best.args };
+
+		return { candidates: all, best_idx: best_idx };
 	};
 
 	da.pin_widget_from_el = function (el, widget_type, visual_spec, default_title) {
-		const title = String(default_title || __("Pinned Widget")).slice(0, 140);
-		const live = da.find_live_tool_for_el(el, widget_type, visual_spec, title);
-		frappe.call({
-			method: "desk_assistant.api.widgets.save_widget",
-			args: {
-				title: title,
-				widget_type: widget_type,
-				visual_spec: JSON.stringify(visual_spec),
-				tool_name: live.tool_name,
-				tool_args: live.tool_args ? JSON.stringify(live.tool_args) : "",
-			},
-			callback: function (r) {
-				if (r.message && r.message.name) {
-					const note = r.message.has_live_query
-						? __("Pinned '{0}' (live zero-token refresh enabled)", [r.message.title])
-						: __("Pinned '{0}'", [r.message.title]);
-					frappe.show_alert({ message: note, indicator: "green" });
-				}
+		const initial_title = String(default_title || __("Pinned Widget")).slice(0, 140);
+		const info = da.collect_live_tool_candidates(el, widget_type, visual_spec, initial_title);
+		const static_opt = __("Static snapshot (no live refresh)");
+		const opt_map = {};
+		const options = [];
+		info.candidates.forEach(function (c, idx) {
+			let lbl = c.label;
+			if (opt_map[lbl]) {
+				lbl = lbl + " #" + (idx + 1);
+			}
+			opt_map[lbl] = c;
+			options.push(lbl);
+		});
+		options.push(static_opt);
+
+		const default_source =
+			info.best_idx >= 0 && options[info.best_idx] ? options[info.best_idx] : static_opt;
+
+		const d = new frappe.ui.Dialog({
+			title: __("Pin to Pinned Analytics"),
+			fields: [
+				{
+					fieldname: "title",
+					fieldtype: "Data",
+					label: __("Widget Title"),
+					reqd: 1,
+					default: initial_title,
+				},
+				{
+					fieldname: "source",
+					fieldtype: "Select",
+					label: __("Data Source"),
+					options: options.join("\n"),
+					default: default_source,
+					description: __(
+						"Choose a live ERP query for zero-token Refresh, or Static snapshot to freeze these numbers."
+					),
+				},
+			],
+			primary_action_label: __("Pin Widget"),
+			primary_action: function (values) {
+				const chosen = opt_map[values.source] || null;
+				d.hide();
+				frappe.call({
+					method: "desk_assistant.api.widgets.save_widget",
+					args: {
+						title: String(values.title || initial_title).trim().slice(0, 140),
+						widget_type: widget_type,
+						visual_spec: JSON.stringify(visual_spec),
+						tool_name: chosen ? chosen.tool_name : "",
+						tool_args: chosen ? JSON.stringify(chosen.tool_args) : "",
+					},
+					callback: function (r) {
+						if (r.message && r.message.name) {
+							const note = r.message.has_live_query
+								? __("Pinned '{0}' (live zero-token refresh enabled)", [r.message.title])
+								: __("Pinned '{0}' (static snapshot)", [r.message.title]);
+							frappe.show_alert({ message: note, indicator: "green" });
+						}
+					},
+				});
 			},
 		});
+		d.show();
 	};
 
 	da.share_message_snapshot = function ($el, text) {

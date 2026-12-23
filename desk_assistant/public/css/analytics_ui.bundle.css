@@ -887,6 +887,7 @@
 }
 
 .da-widget-item {
+	width: 100%;
 	border: 1px solid var(--border-color, #e2e6ea);
 	border-radius: 10px;
 	background: var(--card-bg, var(--fg-color, #ffffff));
