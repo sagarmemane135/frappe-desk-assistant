@@ -150,6 +150,7 @@ def stream(
 			_("Another assistant reply is already in progress. Wait for it to finish or click Stop."),
 			frappe.TooManyRequestsError,
 		)
+	_clear_stream_cancel()
 	try:
 		session_name = ensure_session(session)
 		imgs = parse_images(images, session=session_name)
@@ -197,6 +198,8 @@ def stream(
 				stream=True,
 				images=imgs,
 			):
+				if _is_stream_cancelled():
+					break
 				etype = event.get("type")
 				if etype == "tool_logged":
 					logged_tools.append(event["row"])
@@ -243,7 +246,7 @@ def stream(
 					frappe.log_error(title="Desk Assistant stream save")
 			raise
 		except ProviderError as exc:
-			err_msg = str(exc)[:240]
+			err_msg = _format_provider_error(exc, config)[:240]
 			if not turn_finished:
 				partial = "".join(accumulated_text).strip() or err_msg
 				try:
@@ -300,6 +303,10 @@ def _stream_lock_key() -> str:
 	return frappe.cache.make_key(f"desk_assistant:stream_lock:{frappe.session.user}")
 
 
+def _stream_cancel_key() -> str:
+	return frappe.cache.make_key(f"desk_assistant:stream_cancel:{frappe.session.user}")
+
+
 def _acquire_stream_lock() -> bool:
 	if getattr(frappe.flags, "in_test", False):
 		return True
@@ -316,6 +323,37 @@ def _release_stream_lock() -> None:
 		frappe.cache.delete(_stream_lock_key())
 	except Exception:
 		pass
+
+
+def _clear_stream_cancel() -> None:
+	if getattr(frappe.flags, "in_test", False):
+		return
+	try:
+		frappe.cache.delete(_stream_cancel_key())
+	except Exception:
+		pass
+
+
+def _is_stream_cancelled() -> bool:
+	if getattr(frappe.flags, "in_test", False):
+		return False
+	try:
+		return bool(frappe.cache.get(_stream_cancel_key()))
+	except Exception:
+		return False
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_stream() -> dict:
+	"""Signal any in-flight stream for the current user to stop and immediately release the stream lock."""
+	assert_can_use_assistant()
+	if not getattr(frappe.flags, "in_test", False):
+		try:
+			frappe.cache.set(_stream_cancel_key(), "1", ex=60)
+		except Exception:
+			pass
+		_release_stream_lock()
+	return {"ok": True}
 
 
 def _ndjson(payload: dict) -> bytes:
@@ -420,6 +458,22 @@ def _stored_user_text(text: str, images: list[dict]) -> str:
 	return text or note
 
 
+def _format_provider_error(exc: ProviderError, config) -> str:
+	msg = str(exc)
+	if "api key was rejected" in msg.lower() and config is not None:
+		provider = getattr(config, "provider", "") or "LLM"
+		source = getattr(config, "source", "")
+		if source == "site":
+			return _(
+				"The site default {0} API key was rejected. Ask an AI Assistant Manager to check AI Assistant Settings."
+			).format(provider)
+		if source == "user":
+			return _(
+				"Your personal {0} API key was rejected. Update it in AI Settings or switch to Site default."
+			).format(provider)
+	return msg
+
+
 def _complete(
 	user_text: str,
 	context: str | None,
@@ -433,6 +487,7 @@ def _complete(
 	site_only: bool = False,
 	skill: dict | None = None,
 ) -> dict:
+	config = None
 	try:
 		config = resolve_llm_config(
 			user=user,
@@ -466,7 +521,7 @@ def _complete(
 			tools = []
 			result = {}
 	except ProviderError as exc:
-		frappe.throw(str(exc))
+		frappe.throw(_format_provider_error(exc, config))
 	return {
 		"provider": config.provider,
 		"model": config.model,

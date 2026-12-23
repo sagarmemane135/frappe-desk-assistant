@@ -48,6 +48,18 @@ class TestPhase3BI(FrappeTestCase):
 		self.assertTrue(deleted["ok"])
 		self.assertFalse(frappe.db.exists("AI Saved Widget", saved["name"]))
 
+		# Static widget (empty tool_name / tool_args) must store NULL for JSON column, not ""
+		static = save_widget(
+			title="Static Chart",
+			widget_type="Chart",
+			visual_spec={"type": "bar", "title": "Static", "labels": ["A", "B"], "values": [1, 2]},
+			tool_name="",
+			tool_args="",
+		)
+		self.assertTrue(static["name"])
+		self.assertFalse(static["has_live_query"])
+		delete_widget(static["name"])
+
 	def test_create_read_only_snapshot(self):
 		from desk_assistant.api.widgets import create_snapshot
 

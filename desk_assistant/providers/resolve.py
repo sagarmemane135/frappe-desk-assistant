@@ -88,7 +88,7 @@ def resolve_llm_config(
 		except frappe.ValidationError as exc:
 			raise ProviderError(str(exc)) from None
 
-	user_key = "" if site_only else _user_key(user, profile, row)
+	user_key = "" if (site_only or not user_provider) else _user_key(user, profile, row)
 	site_key = (
 		_password("AI Assistant Settings", "AI Assistant Settings", "default_api_key")
 		if using_site_endpoint

@@ -103,7 +103,7 @@ def save_widget(
 			"widget_type": wtype,
 			"user": frappe.session.user,
 			"tool_name": tname or "",
-			"tool_args": json.dumps(targs, default=str) if targs is not None else "",
+			"tool_args": json.dumps(targs, default=str) if targs is not None else None,
 			"visual_spec": json.dumps(parsed_visual, default=str),
 			"last_refreshed_on": now_datetime(),
 		}

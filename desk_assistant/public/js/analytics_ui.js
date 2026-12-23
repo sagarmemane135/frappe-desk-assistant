@@ -1827,6 +1827,103 @@ frappe.provide("desk_assistant");
 		});
 	};
 
+	// ------------------------------------------------------------------
+	// 11. Reliable Stop & Server-Side Stream Cancellation
+	// ------------------------------------------------------------------
+	da.cancel_server_stream = function () {
+		try {
+			fetch("/api/method/desk_assistant.api.chat.cancel_stream", {
+				method: "POST",
+				credentials: "same-origin",
+				headers: {
+					"X-Frappe-CSRF-Token": frappe.csrf_token || "",
+					"X-Requested-With": "XMLHttpRequest",
+				},
+			}).catch(function () {});
+		} catch (e) {
+			// ignore
+		}
+	};
+
+	const _orig_stop = da.stop;
+	if (_orig_stop) {
+		da.stop = function () {
+			if (da._busy || da._abort) {
+				da.cancel_server_stream();
+			}
+			return _orig_stop.apply(da, arguments);
+		};
+	}
+
+	const _orig_add_actions_stop = da.add_message_actions;
+	if (_orig_add_actions_stop) {
+		da.add_message_actions = function ($el, text, opts) {
+			_orig_add_actions_stop.call(da, $el, text, opts);
+			const msg = String(text || "").toLowerCase();
+			if (msg.indexOf("already in progress") !== -1) {
+				const $bar = $el.find("> .desk-assistant-actions");
+				if ($bar.length && !$bar.find(".da-force-cancel").length) {
+					$('<button type="button" class="btn btn-default btn-xs da-force-cancel">')
+						.text(__("Cancel stuck run & retry"))
+						.on("click", function (e) {
+							e.preventDefault();
+							e.stopPropagation();
+							da.cancel_server_stream();
+							setTimeout(function () {
+								if (typeof da.retry_bubble === "function") {
+									da.retry_bubble($el);
+								}
+							}, 180);
+						})
+						.appendTo($bar);
+				}
+			}
+			if (
+				msg.indexOf("api key was rejected") !== -1 ||
+				msg.indexOf("add your api key") !== -1 ||
+				msg.indexOf("no api key") !== -1
+			) {
+				const $bar = $el.find("> .desk-assistant-actions");
+				if ($bar.length && !$bar.find(".da-open-key-settings").length) {
+					$('<button type="button" class="btn btn-default btn-xs da-force-cancel da-open-key-settings">')
+						.text(__("Open AI Settings"))
+						.on("click", function (e) {
+							e.preventDefault();
+							e.stopPropagation();
+							da.hide_widgets();
+							if (typeof da.show_settings === "function") {
+								da.show_settings();
+							}
+						})
+						.appendTo($bar);
+					const using_personal =
+						da._panel_defaults && da._panel_defaults.active_source === "user";
+					if (using_personal) {
+						$('<button type="button" class="btn btn-default btn-xs da-force-cancel da-use-site-default">')
+							.text(__("Use Site default & retry"))
+							.on("click", function (e) {
+								e.preventDefault();
+								e.stopPropagation();
+								frappe.call({
+									method: "desk_assistant.api.sidebar.save_llm_settings",
+									args: { provider: "", llm_model: "", base_url: "" },
+									callback: function (r) {
+										if (typeof da.apply_panel_payload === "function") {
+											da.apply_panel_payload(r.message || {});
+										}
+										if (typeof da.retry_bubble === "function") {
+											da.retry_bubble($el);
+										}
+									},
+								});
+							})
+							.appendTo($bar);
+					}
+				}
+			}
+		};
+	}
+
 	// Wrap inject & bind cleanly so we don't duplicate core DOM setup
 	const _orig_inject = da.inject;
 	da.inject = function (width, collapsed) {
@@ -2010,6 +2107,10 @@ frappe.provide("desk_assistant");
 			$composer.prepend('<div id="da-skill-picker" class="da-skill-picker" hidden></div>');
 		}
 		const $footer_actions = $composer.find(".desk-assistant-footer-actions");
+		const $stop_btn = $footer_actions.find(".da-composer-stop");
+		if ($stop_btn.length && !$stop_btn.find(".da-stop-label").length) {
+			$stop_btn.append('<span class="da-stop-label">' + da.escape_html(__("Stop")) + "</span>");
+		}
 		if ($footer_actions.length && !$footer_actions.find(".da-open-skills").length) {
 			const $skill_btn = $(
 				'<button type="button" class="da-icon-btn da-open-skills" title="' +

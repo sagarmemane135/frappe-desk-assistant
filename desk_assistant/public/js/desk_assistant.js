@@ -3048,11 +3048,12 @@ desk_assistant.apply_panel_payload = function (msg) {
 desk_assistant.fill_profile_select = function (msg) {
 	const $sel = $("#da-set-profile").empty();
 	const profiles = msg.profiles || [];
-	if (!profiles.length) {
-		$sel.append($("<option>").val("").text(__("No saved providers yet")));
-	} else if (!msg.profile) {
-		$sel.append($("<option>").val("").text(__("Site default")));
-	}
+	const site_active = !msg.profile;
+	$sel.append(
+		$("<option>")
+			.val("")
+			.text(site_active ? __("Site default (Active)") : __("Site default"))
+	);
 	profiles.forEach(function (row) {
 		const mark = row.is_active ? " (" + __("Active") + ")" : "";
 		$sel.append($("<option>").val(row.name).text((row.label || row.model || row.provider) + mark));
@@ -3113,10 +3114,17 @@ desk_assistant.on_profile_change = function () {
 		return;
 	}
 	if (!name) {
-		$("#da-set-provider").val("");
-		$("#da-set-model").val("");
-		$("#da-set-url").val("");
-		$("#da-set-models").empty();
+		frappe.call({
+			method: "desk_assistant.api.sidebar.save_llm_settings",
+			args: { provider: "", llm_model: "", base_url: "" },
+			freeze: true,
+			freeze_message: __("Switching to site default…"),
+			callback: function (r) {
+				desk_assistant.apply_panel_payload(r.message || {});
+				desk_assistant.reload_open_settings_form();
+				frappe.show_alert({ message: __("Switched to site default provider."), indicator: "green" });
+			},
+		});
 		return;
 	}
 	frappe.call({
